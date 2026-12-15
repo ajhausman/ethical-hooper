@@ -1312,6 +1312,14 @@ function applyUniverse(pool, league, season, config) {
 // (by score, descending) for scoring later.
 function generateRound(config) {
   const { league, season, pool: rawPool } = resolveGamePool(config);
+  // Settle "random" position/team now and carry the choice in the round, so grading
+  // and the results screen rebuild the very same pool instead of rolling a new one.
+  if (config.universe === 'position' && config.position === 'random') {
+    config = { ...config, position: pickRandom(['Guard', 'Forward', 'Center']) };
+  } else if (config.universe === 'team') {
+    const teams = [...new Set(rawPool.map(p => p.team.split('/')[0]))];
+    if (config.team === 'random' || !teams.includes(config.team)) config = { ...config, team: pickRandom(teams) };
+  }
   const pool = applyUniverse(rawPool, league, season, config);
   const n = Math.max(1, Math.min(config.n, pool.length));
   let picked;
