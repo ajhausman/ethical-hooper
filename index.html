@@ -864,8 +864,15 @@ for (const lg of ['nba','wnba']) {
   }
 }
 
+// Players are linked across seasons and tables by their Basketball-Reference id
+// (the `id` on every data row), because two players can share a name. Older data
+// files have no ids; then the name is the key, so everything still works.
+const pkey = p => p.id || p.player;
+// The same player? `id` may be empty (old data), in which case names are compared.
+const isPlayer = (r, id, name) => id ? r.id === id : r.player === name;
+
 // Position (Guard/Forward/Center, bucketed from bball-ref's Pos column), used by the
-// Play tab's "By position" pool. Keyed by player name and merged across all tracked
+// Play tab's "By position" pool. Keyed by player id (name in old data files) and merged across all tracked
 // seasons per league (most recent season's position wins on conflict), since a
 // player's primary position is treated as a roughly stable career attribute here.
 // All-Star flags, used by the Play tab's "All Stars" pool. Unlike position, this is
@@ -1130,7 +1137,7 @@ function render() {
     const t = tierInfo(pct);
     return `<tr>
       <td class="rank">${i+1}</td>
-      <td class="player"><button class="player-link" data-player="${escapeAttr(r.player)}">${r.player}</button></td>
+      <td class="player"><button class="player-link" data-id="${escapeAttr(r.id || '')}" data-player="${escapeAttr(r.player)}">${r.player}</button></td>
       <td class="team">${r.team}</td>
       ${showTeamRank ? `<td class="team-rank">${r.teamRankLive}</td>` : ''}
       <td>${r.g}</td>
@@ -1326,10 +1333,10 @@ function applyUniverse(pool, league, season, config) {
     filtered = pool.slice().sort((a, b) => b.ppg - a.ppg).slice(0, n);
   } else if (universe === 'allstar') {
     const asSet = ALL_STARS[league][season] || ALL_STARS[league].avg;
-    filtered = pool.filter(p => asSet.has(p.player));
+    filtered = pool.filter(p => asSet.has(pkey(p)));
   } else if (universe === 'position') {
     const bucket = position === 'random' ? pickRandom(['Guard', 'Forward', 'Center']) : position;
-    filtered = pool.filter(p => PLAYER_POS[league][p.player] === bucket);
+    filtered = pool.filter(p => PLAYER_POS[league][pkey(p)] === bucket);
   } else if (universe === 'team') {
     const teams = [...new Set(pool.flatMap(p => p.team.split('/')))];
     const t = (team === 'random' || !teams.includes(team)) ? pickRandom(teams) : team;
@@ -1655,7 +1662,7 @@ function shownScoreMap(round) {
   if (pool.length <= 30) pool = applyUniverse(DATA[round.league][round.season], round.league, round.season, { universe: 'default' });
   const sorted = pool.map(p => p.score).slice().sort((a, b) => a - b);
   const map = new Map();
-  round.players.forEach(p => map.set(p.player, percentileRank(sorted, p.score)));
+  round.players.forEach(p => map.set(pkey(p), percentileRank(sorted, p.score)));
   return map;
 }
 
@@ -1668,13 +1675,13 @@ function shownScoreMap(round) {
 function scoreRound(round) {
   const shown = shownScoreMap(round);
   const actualRank = new Map();
-  round.actualOrder.forEach((p, i) => actualRank.set(p.player, i));
-  const scoresByRank = round.actualOrder.map(p => shown.get(p.player));
+  round.actualOrder.forEach((p, i) => actualRank.set(pkey(p), i));
+  const scoresByRank = round.actualOrder.map(p => shown.get(pkey(p)));
   const n = round.n;
   const scoreRange = Math.max(0.1, scoresByRank[0] - scoresByRank[n - 1]);
   let total = 0;
   const picks = round.submittedOrder.map((p, predictedIdx) => {
-    const actualIdx = actualRank.get(p.player);
+    const actualIdx = actualRank.get(pkey(p));
     const gap = Math.abs(scoresByRank[predictedIdx] - scoresByRank[actualIdx]);
     let points = 100 * (1 - gap / scoreRange);
     if (round.confidence) {
@@ -1688,7 +1695,7 @@ function scoreRound(round) {
       points = Math.max(0, 50 + (points - 50) * (stars / 3));
     }
     total += points;
-    return { player: p.player, team: p.team, predictedRank: predictedIdx + 1, actualRank: actualIdx + 1, points: Math.round(points * 10) / 10 };
+    return { key: pkey(p), player: p.player, team: p.team, predictedRank: predictedIdx + 1, actualRank: actualIdx + 1, points: Math.round(points * 10) / 10 };
   });
   return { score: Math.round((total / n) * 10) / 10, picks };
 }
@@ -1734,7 +1741,7 @@ function starDisplay(v) {
 // range (the gap between the best and worst shown score in the round).
 function computeHighlights(round) {
   const shown = shownScoreMap(round);
-  const scores = round.actualOrder.map(p => shown.get(p.player));
+  const scores = round.actualOrder.map(p => shown.get(pkey(p)));
   const scoreRange = Math.max(0.1, scores[0] - scores[scores.length - 1]);
   const threshold = scoreRange * 0.2;
 
@@ -1793,7 +1800,7 @@ function renderResults(round) {
   document.getElementById('shareBtn').style.display = round.daily ? 'none' : '';
 
   const pickByName = {};
-  res.picks.forEach(pk => { pickByName[pk.player] = pk; });
+  res.picks.forEach(pk => { pickByName[pk.key] = pk; });
   // Same map scoreRound just used to grade you -- the number shown here is
   // always exactly the number your score was computed from.
   const shown = shownScoreMap(round);
@@ -1804,9 +1811,9 @@ function renderResults(round) {
   // shown in the adjacent column -- easier to scan "did I get #1 right?" than
   // rows ordered by your own (possibly jumbled) guesses.
   document.getElementById('resultsBody').innerHTML = round.actualOrder.map((p, i) => {
-    const pk = pickByName[p.player];
+    const pk = pickByName[pkey(p)];
     const hit = pk.predictedRank === pk.actualRank ? ' ✓' : '';
-    const pct = shown.get(p.player);
+    const pct = shown.get(pkey(p));
     const t = tierInfo(pct);
     const confCell = round.confidence
       ? `<td class="confidence-col">${starDisplay(round.submittedConfidence[pk.predictedRank - 1])}</td>`
@@ -2026,7 +2033,7 @@ function refreshDuelAnchorSuggestions() {
   const pool = duelPreviewPool(duelConfig);
   const matches = pool.filter(p => plainName(p.player).includes(plainName(q))).slice(0, 8);
   box.innerHTML = matches.length
-    ? matches.map(p => `<div class="anchor-suggestion" data-player="${p.player.replace(/"/g, '&quot;')}">${p.player} <span style="color:var(--ink-faint)">${p.team}</span></div>`).join('')
+    ? matches.map(p => `<div class="anchor-suggestion" data-key="${escapeAttr(pkey(p))}">${p.player} <span style="color:var(--ink-faint)">${p.team}</span></div>`).join('')
     : `<div class="anchor-suggestion-empty">No matches in the current pool.</div>`;
   box.classList.add('open');
 }
@@ -2034,12 +2041,12 @@ document.getElementById('duelAnchorInput').addEventListener('input', refreshDuel
 document.getElementById('duelAnchorInput').addEventListener('focus', refreshDuelAnchorSuggestions);
 document.getElementById('duelAnchorSuggestions').addEventListener('click', (e) => {
   const item = e.target.closest('.anchor-suggestion');
-  if (!item || !item.dataset.player) return;
-  const name = item.dataset.player;
+  if (!item || !item.dataset.key) return;
+  const key = item.dataset.key;
   const pool = duelPreviewPool(duelConfig);
-  const player = pool.find(p => p.player === name);
+  const player = pool.find(p => pkey(p) === key);
   if (!player) return;
-  duelConfig.anchorPlayer = player.player;
+  duelConfig.anchorPlayer = pkey(player); // the id (the name in old data files)
   const chip = document.getElementById('duelAnchorChip');
   chip.style.display = 'inline-flex';
   chip.innerHTML = `${player.player} <span style="color:var(--ink-faint); font-weight:400;">${player.team}</span> <button type="button" id="duelAnchorClear">&times;</button>`;
@@ -2073,7 +2080,7 @@ function duelScoreMap(pool, league, season) {
   const basisRows = percentileBasis(pool, league, season);
   const sorted = basisRows.map(r => r.score).slice().sort((a, b) => a - b);
   const map = new Map();
-  pool.forEach(p => map.set(p.player, percentileRank(sorted, p.score)));
+  pool.forEach(p => map.set(pkey(p), percentileRank(sorted, p.score)));
   return map;
 }
 
@@ -2083,8 +2090,8 @@ function generateDuelRound(config) {
   // The anchor was picked from a preview of the pool. A "random" position or team would
   // be rolled again here and could drop the anchor, so pin it to the anchor's own.
   if (config.mode === 'anchor' && config.anchorPlayer) {
-    const a = rawPool.find(p => p.player === config.anchorPlayer);
-    if (a && uni.universe === 'position' && uni.position === 'random' && PLAYER_POS[league][a.player]) uni.position = PLAYER_POS[league][a.player];
+    const a = rawPool.find(p => pkey(p) === config.anchorPlayer);
+    if (a && uni.universe === 'position' && uni.position === 'random' && PLAYER_POS[league][pkey(a)]) uni.position = PLAYER_POS[league][pkey(a)];
     if (a && uni.universe === 'team' && uni.team === 'random') uni.team = a.team.split('/')[0];
   }
   const pool = applyUniverse(rawPool, league, season, uni);
@@ -2093,16 +2100,16 @@ function generateDuelRound(config) {
   // confirms this player is the survivor, there's no more suspense left (they
   // can't lose to anyone else in the pool), so the round ends there instead
   // of grinding through remaining challengers for a foregone conclusion.
-  const poolBestScore = Math.max(...pool.map(p => scoreMap.get(p.player)));
+  const poolBestScore = Math.max(...pool.map(p => scoreMap.get(pkey(p))));
   const seen = new Set();
   let anchor = null, current = null;
   if (config.mode === 'anchor') {
-    anchor = pool.find(p => p.player === config.anchorPlayer) || pickRandom(pool);
-    seen.add(anchor.player);
+    anchor = pool.find(p => pkey(p) === config.anchorPlayer) || pickRandom(pool);
+    seen.add(pkey(anchor));
   }
   if (config.mode === 'duels') {
     current = pickRandom(pool);
-    seen.add(current.player);
+    seen.add(pkey(current));
   }
   return {
     league, season, config: { ...config }, pool, scoreMap, seen, poolBestScore,
@@ -2111,7 +2118,7 @@ function generateDuelRound(config) {
 }
 
 function drawDuelChallenger(dround) {
-  const candidates = dround.pool.filter(p => !dround.seen.has(p.player));
+  const candidates = dround.pool.filter(p => !dround.seen.has(pkey(p)));
   if (!candidates.length) return null;
   return pickRandom(candidates);
 }
@@ -2123,22 +2130,22 @@ function nextDuelMatchup(dround) {
   if (mode === 'anchor') {
     const challenger = drawDuelChallenger(dround);
     if (!challenger) return null;
-    dround.seen.add(challenger.player);
+    dround.seen.add(pkey(challenger));
     return { left: dround.anchor, right: challenger, leftLabel: 'Your anchor', rightLabel: 'Challenger' };
   }
   if (mode === 'duels') {
     const challenger = drawDuelChallenger(dround);
     if (!challenger) return null;
-    dround.seen.add(challenger.player);
+    dround.seen.add(pkey(challenger));
     return { left: dround.current, right: challenger, leftLabel: 'Defending', rightLabel: 'Challenger' };
   }
   // random: two fresh players, no persisting side
   const a = drawDuelChallenger(dround);
   if (!a) return null;
-  dround.seen.add(a.player);
+  dround.seen.add(pkey(a));
   const b = drawDuelChallenger(dround);
-  if (!b) { dround.seen.delete(a.player); return null; }
-  dround.seen.add(b.player);
+  if (!b) { dround.seen.delete(pkey(a)); return null; }
+  dround.seen.add(pkey(b));
   return Math.random() < 0.5
     ? { left: a, right: b, leftLabel: '', rightLabel: '' }
     : { left: b, right: a, leftLabel: '', rightLabel: '' };
@@ -2149,8 +2156,8 @@ function nextDuelMatchup(dround) {
 // percentile point) count as correct either way, since there's no
 // meaningful "wrong" answer to give.
 function resolveDuelPick(dround, matchup, pickedSide) {
-  const leftScore = dround.scoreMap.get(matchup.left.player);
-  const rightScore = dround.scoreMap.get(matchup.right.player);
+  const leftScore = dround.scoreMap.get(pkey(matchup.left));
+  const rightScore = dround.scoreMap.get(pkey(matchup.right));
   const tie = Math.abs(leftScore - rightScore) < 0.05;
   const actualWinnerSide = tie ? pickedSide : (leftScore > rightScore ? 'left' : 'right');
   const correct = tie || pickedSide === actualWinnerSide;
@@ -2178,7 +2185,7 @@ function resolveDuelPick(dround, matchup, pickedSide) {
   // the defender, every future challenger loses too -- there's no more
   // suspense, so end the round here instead of playing out the rest.
   if (dround.config.mode === 'duels' && dround.current &&
-      dround.scoreMap.get(dround.current.player) >= dround.poolBestScore - 0.001) {
+      dround.scoreMap.get(pkey(dround.current)) >= dround.poolBestScore - 0.001) {
     dround.done = true;
     dround.foundBest = true;
   }
@@ -2459,17 +2466,17 @@ function escapeAttr(str) {
   return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 }
 
-function openPlayerCard(name) {
+function openPlayerCard(id, name) {
   const lg = state.league;
   const seasons = seasonKeys(lg).filter(k => k !== 'avg');
   const rows = [];
   for (const k of seasons) {
-    const r = DATA[lg][k].find(x => x.player === name);
+    const r = DATA[lg][k].find(x => isPlayer(x, id, name));
     if (r) rows.push({ key: k, r });
   }
-  const avg = DATA[lg].avg.find(x => x.player === name);
+  const avg = DATA[lg].avg.find(x => isPlayer(x, id, name));
   document.getElementById('pcName').textContent = name;
-  const pos = PLAYER_POS[lg][name];
+  const pos = PLAYER_POS[lg][id || name];
   document.getElementById('pcMeta').textContent =
     `${lg.toUpperCase()}${pos ? ' • ' + pos : ''} • ${rows.length} season${rows.length === 1 ? '' : 's'} in the index`;
 
@@ -2503,7 +2510,7 @@ function closePlayerCard() { document.getElementById('playerCard').classList.rem
 
 document.getElementById('tbody').addEventListener('click', (e) => {
   const btn = e.target.closest('.player-link');
-  if (btn) openPlayerCard(btn.dataset.player);
+  if (btn) openPlayerCard(btn.dataset.id, btn.dataset.player);
 });
 document.getElementById('pcClose').addEventListener('click', closePlayerCard);
 document.getElementById('playerCard').addEventListener('click', (e) => {
@@ -2601,9 +2608,9 @@ function renderDailyShare(round, label) {
   const box = document.getElementById('dailyShare');
   if (!round.daily) { box.style.display = 'none'; return; }
   const { exact, close } = computeHighlights(round);
-  const exactSet = new Set(exact.map(p => p.player)), closeSet = new Set(close.map(p => p.player));
+  const exactSet = new Set(exact.map(p => p.key)), closeSet = new Set(close.map(p => p.key));
   // One square per slot, in the order you ranked them.
-  const grid = round.submittedOrder.map(p => exactSet.has(p.player) ? '🟩' : closeSet.has(p.player) ? '🟨' : '🟥').join('');
+  const grid = round.submittedOrder.map(p => exactSet.has(pkey(p)) ? '🟩' : closeSet.has(pkey(p)) ? '🟨' : '🟥').join('');
   const seasonLabel = SEASON_LABELS[round.league][round.season];
   const saved = dailyStore(round.daily.date);
   const first = !saved;
