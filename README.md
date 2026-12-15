@@ -20,7 +20,8 @@ More details:
 - Each season is scored on its own. The pool is every player who averaged 15 or more minutes per game that season.
 - The page hides player-seasons with fewer than 10 games (NBA) or 5 games (WNBA).
 - The scores in a table are re-ranked live among the players shown. Change a filter and the scores change.
-- The "Avg" view adds up each player's counts over 14 seasons and scores the totals. The NBA runs from 2012-13 to 2025-26. The WNBA runs from 2013 to 2026.
+- The "Avg" view adds up each player's counts over every tracked season and scores the totals. The NBA has 15 seasons, from 2012-13 to 2026-27. The WNBA has 14, from 2013 to 2026.
+- The NBA 2026-27 season is still being played. It is marked "(in progress)" in the season pickers, its suggested games filter is half of the most games anyone has played so far (never above the normal 41), and the daily challenge skips it.
 - In the Rankings tab, click a player's name to see a card for that season.
 
 ## The two games
@@ -46,12 +47,16 @@ python3 tools/build_data.py --cache html_cache --out out
 # build from saved pages only, no network
 python3 tools/build_data.py --cache html_cache --offline --out out
 
+# set how many seasons each league tracks (these are the defaults), and which are still being played
+python3 tools/build_data.py --cache html_cache --out out --nba-seasons 15 --wnba-seasons 14 --in-progress nba:current
+
 # write the page data somewhere other than data/data.js, to review it first
 python3 tools/build_data.py --cache html_cache --out out --data-file rebuilt/data.js
 ```
 
 Notes:
 
+- When the 2026-27 season ends, rebuild with `--in-progress none` so the page stops marking it and the daily challenge can use it.
 - Basketball-Reference allows about 20 requests a minute. The script waits 3.5 seconds between pages and saves every page in the cache folder.
 - Re-runs reuse the cache. The current season is always fetched fresh.
 - By default the script overwrites `data/data.js`, the file the page loads. Use `--data-file` to write a copy instead.
