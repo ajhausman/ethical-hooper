@@ -49,6 +49,10 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/data.js
+          # Point the page at the new file so browsers don't keep yesterday's copy.
+          HASH=$(sha1sum data/data.js | cut -c1-10)
+          sed -i -E "s|data/data\.js(\?v=[0-9a-f]*)?\"|data/data.js?v=$HASH\"|" index.html
+          grep -q "data/data.js?v=$HASH" index.html
+          git add data/data.js index.html
           git commit -m "Nightly data refresh $(TZ=America/New_York date +%Y-%m-%d)"
           git push origin HEAD:main
