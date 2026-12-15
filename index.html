@@ -459,6 +459,14 @@
           </label>
           <div class="game-sub" style="margin:0; font-size:11px;">Rate each pick 1-5 stars. Higher stars swing your points harder both ways: nail it at 5 stars and your score can break 100, but miss it and it costs you more.</div>
         </div>
+        <div class="setup-field">
+          <div class="field-label">Hard mode</div>
+          <label class="switch">
+            <input type="checkbox" id="hardToggle">
+            <span class="switch-track"></span>
+          </label>
+          <div class="game-sub" style="margin:0; font-size:11px;">Picks players with close scores, so the order is much harder to call.</div>
+        </div>
       </div>
 
       <div class="setup-footer">
@@ -944,7 +952,7 @@ function refreshBestLabels() {
   document.getElementById('duelBestLabel').innerHTML = st === null ? '' : `Best streak: <b>${st}</b>`;
 }
 
-let gameConfig = { league: 'nba', season: 'current', n: 5, confidence: false, universe: 'default', position: 'Guard', team: 'random' };
+let gameConfig = { league: 'nba', season: 'current', n: 5, confidence: false, hard: false, universe: 'default', position: 'Guard', team: 'random' };
 let GAME = { round: null };
 
 // --- Chunk 1: round-generation logic -----------------------------------
@@ -1019,12 +1027,23 @@ function generateRound(config) {
   const { league, season, pool: rawPool } = resolveGamePool(config);
   const pool = applyUniverse(rawPool, league, season, config);
   const n = Math.max(1, Math.min(config.n, pool.length));
-  const picked = shuffle(pool).slice(0, n);
+  let picked;
+  if (config.hard) {
+    // Hard mode: take a random window of the score-sorted pool so the N picks
+    // sit close together. The window is a bit bigger than N so it is not
+    // always the same N players. All randomness goes through RNG().
+    const sorted = pool.slice().sort((a, b) => b.score - a.score);
+    const win = Math.min(sorted.length, Math.max(n + 2, Math.ceil(n * 1.5)));
+    const start = Math.floor(RNG() * (sorted.length - win + 1));
+    picked = shuffle(sorted.slice(start, start + win)).slice(0, n);
+  } else {
+    picked = shuffle(pool).slice(0, n);
+  }
   const actualOrder = picked.slice().sort((a, b) => b.score - a.score);
   const displayOrder = shuffle(picked);
   // position/team are carried along so results screen can re-derive the exact same
   // pool this round drew from, for scoring the revealed "players shown" percentile.
-  return { league, season, n, confidence: config.confidence, universe: config.universe, position: config.position, team: config.team, players: picked, actualOrder, displayOrder };
+  return { league, season, n, confidence: config.confidence, hard: !!config.hard, universe: config.universe, position: config.position, team: config.team, players: picked, actualOrder, displayOrder };
 }
 
 // --- Chunk 2: setup screen UI -------------------------------------------
@@ -1120,6 +1139,9 @@ document.querySelectorAll('.quick-btn').forEach(btn => {
 document.getElementById('confidenceToggle').addEventListener('change', (e) => {
   gameConfig.confidence = e.target.checked;
 });
+document.getElementById('hardToggle').addEventListener('change', (e) => {
+  gameConfig.hard = e.target.checked;
+});
 
 function universeLabel(round) {
   if (round.universe === 'topx') return `top ${round.n} scorers`;
@@ -1131,7 +1153,7 @@ function renderRoundMeta(round) {
   const leagueLabel = round.league.toUpperCase();
   const seasonLabel = SEASON_LABELS[round.league][round.season];
   document.getElementById('roundMeta').textContent =
-    `${leagueLabel} • ${seasonLabel} • ${universeLabel(round)} • ${round.n} players${round.confidence ? ' • confidence picks on' : ''}`;
+    `${leagueLabel} • ${seasonLabel} • ${universeLabel(round)} • ${round.n} players${round.confidence ? ' • confidence picks on' : ''}${round.hard ? ' • hard mode' : ''}`;
 }
 
 // --- Chunk 3: drag-and-drop ranking board -------------------------------
