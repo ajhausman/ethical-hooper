@@ -1910,6 +1910,7 @@ document.querySelectorAll('.duel-league-btn').forEach(btn => {
     document.querySelectorAll('.duel-league-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     duelConfig.league = btn.dataset.league;
+    syncAccent();
     populateDuelSeasons();
     if (duelConfig.universe === 'team') populateDuelTeams();
     clearDuelAnchor();
@@ -2380,8 +2381,18 @@ document.addEventListener('keydown', (e) => {
 
 // --- View tabs (Rankings <-> Play) --------------------------------------
 
+// The accent color follows whichever league the visible screen is showing.
+function syncAccent() {
+  let lg = state.league;
+  if (currentView === 'play') {
+    const duel = document.querySelector('.play-mode-tab.active')?.dataset.mode === 'duel';
+    lg = duel ? duelConfig.league : gameConfig.league;
+  }
+  document.body.className = 'league-' + lg;
+}
 function setView(view) {
   currentView = view;
+  syncAccent();
   document.querySelectorAll('.view-tab').forEach(b => b.classList.toggle('active', b.dataset.view === view));
   document.getElementById('rankingsBody').style.display = view === 'rankings' ? '' : 'none';
   document.querySelector('.toolbar-band').style.display = view === 'rankings' ? '' : 'none';
@@ -2401,6 +2412,7 @@ document.querySelectorAll('.play-mode-tab').forEach(btn => {
     const mode = btn.dataset.mode;
     document.getElementById('rankGameContainer').style.display = mode === 'rank' ? '' : 'none';
     document.getElementById('duelGameContainer').style.display = mode === 'duel' ? '' : 'none';
+    syncAccent();
   });
 });
 
