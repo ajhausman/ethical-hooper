@@ -319,6 +319,7 @@
   .pc-card{background:var(--panel); border-radius:10px; max-width:880px; width:100%; padding:24px 26px; box-shadow:0 12px 40px rgba(0,0,0,.2);}
   .pc-head{display:flex; justify-content:space-between; align-items:baseline; gap:12px; border-bottom:2px solid var(--ink); padding-bottom:10px;}
   .pc-name{font-size:22px; font-weight:600;}
+  .board .pc-name{font-size:16px; font-weight:600;}
   .pc-meta{font-size:12px; color:var(--ink-soft); margin-top:2px;}
   .pc-close{background:none; border:none; font-size:22px; cursor:pointer; color:var(--ink-soft); line-height:1;}
   .pc-bars{display:flex; align-items:flex-end; gap:4px; height:90px; margin:18px 0 4px;}
@@ -900,7 +901,17 @@
           </div>
         </div>
       </div>
-      <p class="game-sub" style="margin:0; font-size:12px;">Players come from the Default pool, the same filter as the suggested settings on the Rankings tab.</p>
+      <div class="setup-row">
+        <div class="setup-field wide">
+          <div class="field-label">Player pool</div>
+          <div class="toggle-group" id="guessPoolToggle">
+            <button class="toggle-btn guess-pool-btn active" data-pool="default">Default</button>
+            <button class="toggle-btn guess-pool-btn" data-pool="allstar">All Stars</button>
+            <button class="toggle-btn guess-pool-btn" data-pool="ppg20">20+ PPG</button>
+            <button class="toggle-btn guess-pool-btn" data-pool="all">All players</button>
+          </div>
+        </div>
+      </div>
 
       <div class="setup-footer">
         <div></div>
@@ -2725,7 +2736,7 @@ document.querySelectorAll('.play-mode-tab').forEach(btn => {
 
 // --- Guess the Score: setup + state ----------------------------------------
 
-let guessConfig = { league: 'nba', season: 'random', n: 5 };
+let guessConfig = { league: 'nba', season: 'random', n: 5, universe: 'default' };
 let GUESS = { round: null };
 
 // Finished seasons only: no 'avg' pseudo-season, and no season still being played.
@@ -2758,13 +2769,20 @@ document.querySelectorAll('.guess-n-btn').forEach(btn => {
   });
 });
 
+document.querySelectorAll('.guess-pool-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.guess-pool-btn').forEach(b => b.classList.toggle('active', b === btn));
+    guessConfig.universe = btn.dataset.pool;
+  });
+});
+
 // Picks a random finished season (or the chosen one) and N distinct players from its
 // Default pool. Each player's real score is the stored r.score.
 function generateGuessRound(config) {
   const lg = config.league;
   const keys = guessSeasonKeys(lg);
   const season = (config.season === 'random' || !keys.includes(config.season)) ? pickRandom(keys) : config.season;
-  const pool = applyUniverse(DATA[lg][season], lg, season, { universe: 'default', n: config.n });
+  const pool = applyUniverse(DATA[lg][season], lg, season, { universe: config.universe || 'default', n: config.n });
   const players = shuffle(pool).slice(0, Math.min(config.n, pool.length));
   return { league: lg, season, players, idx: 0, guesses: [], revealed: false, done: false };
 }
