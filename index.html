@@ -55,6 +55,7 @@
     text-decoration:underline; text-underline-offset:3px; padding:6px 0; height:30px;
   }
 
+  .pool-note{color:var(--ink-faint); font-size:11.5px; margin:-6px 0 10px; opacity:.85;}
   .count{color:var(--ink-faint); font-size:12px; margin:16px 0 10px; letter-spacing:.02em;}
   .table-scroll{max-height:72vh; overflow-y:auto; border-top:2px solid var(--ink);}
   table{width:100%; border-collapse:collapse; table-layout:fixed;}
@@ -356,6 +357,7 @@
   <div class="subtitle">Score = 80% field-goal share of points + 20% for drawing fewer fouls (a lower FTA/FGA rate scores higher), then converted to a percentile against the players currently shown below, so narrowing the filters to a more competitive group changes everyone's score (it's relative to who's on screen, not a fixed number). "FTA rate %ile" is the plain percentile of a player's FTA/FGA rate within that season's pool: higher values mean they draw fouls more often per shot than more of the field. Color runs on the score's percentile. "Avg" combines all 14 seasons per player, weighted by games played in each season (not a simple average across years), and its suggested games filter is about four full seasons. Seasons with fewer than 10 games (NBA) or 5 games (WNBA) are left out. Data: <a href="https://www.basketball-reference.com/" target="_blank" rel="noopener">Basketball-Reference</a>.</div>
 
   <div class="count" id="countLabel"></div>
+  <div class="pool-note" id="poolNote"></div>
 
   <div class="table-scroll">
   <table>
@@ -666,6 +668,9 @@ const SEASON_KEYS = ['current','prior','prior2','prior3','prior4','prior5','prio
 // Dropping rows is safe: every displayed score is re-percentiled against the rows
 // actually in play, and the stored score already preserves the composite's order.
 const MIN_GAMES = { nba: 10, wnba: 5 };
+// The data build (tools/build_data.py, MIN_MPG) keeps only players averaging 15+ minutes.
+// It is not stored in the data, so it is repeated here for the note under the count.
+const POOL_MIN_MPG = 15;
 const DATA = {};
 for (const lg of ['nba','wnba']) {
   DATA[lg] = {};
@@ -886,6 +891,7 @@ function render() {
   });
 
   document.getElementById('countLabel').textContent = `${rows.length} of ${raw.length} players`;
+  document.getElementById('poolNote').textContent = `Pool: players averaging ${POOL_MIN_MPG}+ minutes a game with at least ${MIN_GAMES.nba} games (NBA) or ${MIN_GAMES.wnba} games (WNBA) in a season.`;
 
   const tbody = document.getElementById('tbody');
   if (rows.length === 0) {
