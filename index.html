@@ -395,6 +395,9 @@
     #seasonToggle{justify-self:stretch;}
     #seasonToggle .toggle-btn{padding:8px 12px;}
     .reset-link{height:40px; padding:0; text-align:left;}
+    .toolbar > .score-field{grid-column:1 / -1;}
+    .toolbar #scoreToggle{display:flex; width:100%; justify-self:stretch;}
+    .toolbar #scoreToggle .toggle-btn{flex:1 1 0; min-width:0; padding:8px 6px; white-space:nowrap;}
     .toolbar > .field:nth-last-child(1) .field-label{display:none;}
     input[type=range]{height:3px; margin:12px 0;}
     input[type=range]::-webkit-slider-thumb{width:24px; height:24px;}
@@ -501,6 +504,13 @@
     <div class="field">
       <div class="field-label">Team</div>
       <select class="text-control" id="teamSelect"><option value="">All teams</option></select>
+    </div>
+    <div class="field score-field">
+      <div class="field-label">Score</div>
+      <div class="toggle-group" id="scoreToggle">
+        <button class="toggle-btn score-btn active" data-score="shown">vs. shown players</button>
+        <button class="toggle-btn score-btn" data-score="fixed">vs. whole season</button>
+      </div>
     </div>
     <div class="field">
       <div class="field-label">&nbsp;</div>
@@ -942,7 +952,7 @@ function suggestedG(lg, season) {
   return s.g;
 }
 
-let state = { league: 'nba', season: 'current', sortKey: 'score', sortDir: -1, mpg: SUGGESTED.nba.mpg, ppg: SUGGESTED.nba.ppg, g: SUGGESTED.nba.g, search: '', team: '' };
+let state = { league: 'nba', season: 'current', sortKey: 'score', sortDir: -1, mpg: SUGGESTED.nba.mpg, ppg: SUGGESTED.nba.ppg, g: SUGGESTED.nba.g, search: '', team: '', scoreMode: 'shown' };
 
 // --- Shareable links: view and filters live in the URL hash ---------------
 let hashReady = false;
@@ -959,6 +969,7 @@ function writeHash() {
       '&sort=' + state.sortKey + '&dir=' + (state.sortDir === 1 ? 'asc' : 'desc');
     if (state.search) h += '&q=' + encodeURIComponent(state.search);
     if (state.team) h += '&team=' + encodeURIComponent(state.team);
+    if (state.scoreMode === 'fixed') h += '&fixed=1';
   }
   if (location.hash !== h) history.replaceState(null, '', location.pathname + location.search + h);
 }
@@ -995,6 +1006,7 @@ function applyHash(hash) {
     state.mpg = SUGGESTED[state.league].mpg; state.ppg = SUGGESTED[state.league].ppg;
     state.search = ''; document.getElementById('searchBox').value = '';
     state.sortKey = 'score'; state.sortDir = -1;
+    state.scoreMode = h.fixed === '1' ? 'fixed' : 'shown';
     const season = seasonKeys(state.league).includes(h.s) ? h.s : (h.lg ? 'current' : state.season);
     state.season = season;
     populateSeasons();
@@ -1022,6 +1034,7 @@ function applyHash(hash) {
     if (h.dir === 'asc') state.sortDir = 1;
     else if (h.dir === 'desc') state.sortDir = -1;
     updateHeaderArrows();
+    syncScoreControls();
     render();
   }
   if (h.view) setView(h.view);
@@ -1141,11 +1154,13 @@ function render() {
   // group and the same player's score will read higher, since r.score already
   // preserves the true composite's relative order (it's itself a full-pool
   // percentile), so re-percentiling it against a subset is valid and cheap.
-  const basisRows = percentileBasis(rows, state.league, state.season);
+  // In 'fixed' mode the stored whole-season score is shown as-is, so filters do not move it.
+  const fixedScore = state.scoreMode === 'fixed';
+  const basisRows = fixedScore ? [] : percentileBasis(rows, state.league, state.season);
   const sortedScores = basisRows.map(r => r.score).slice().sort((a, b) => a - b);
 
   tbody.innerHTML = rows.map((r, i) => {
-    const pct = percentileRank(sortedScores, r.score);
+    const pct = fixedScore ? r.score : percentileRank(sortedScores, r.score);
     const t = tierInfo(pct);
     return `<tr>
       <td class="rank">${i+1}</td>
@@ -1191,6 +1206,25 @@ gSlider.addEventListener('input', () => { state.g = +gSlider.value; document.get
 
 document.getElementById('searchBox').addEventListener('input', (e) => { state.search = e.target.value.toLowerCase(); render(); });
 document.getElementById('teamSelect').addEventListener('change', (e) => { state.team = e.target.value; render(); });
+
+// Score switch: 'shown' ranks against the rows on screen (live), 'fixed' shows the stored
+// whole-season score. The header tooltip follows the mode.
+const SCORE_TIP = {
+  shown: '80% field-goal share of points plus 20% for drawing fewer fouls, shown as a percentile among the players on screen. Higher is more ethical.',
+  fixed: '80% field-goal share of points plus 20% for drawing fewer fouls, shown as a percentile among every player in the season with 15+ minutes a game. Higher is more ethical.',
+};
+function syncScoreControls() {
+  document.querySelectorAll('.score-btn').forEach(b => b.classList.toggle('active', b.dataset.score === state.scoreMode));
+  document.querySelector('thead th[data-key="score"]').dataset.tip = SCORE_TIP[state.scoreMode];
+}
+document.querySelectorAll('.score-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.scoreMode = btn.dataset.score === 'fixed' ? 'fixed' : 'shown';
+    syncScoreControls();
+    render();
+  });
+});
+syncScoreControls();
 
 function updateHeaderArrows() {
   // Remove only the arrow span so attributes (like tooltips) stay on the header.
