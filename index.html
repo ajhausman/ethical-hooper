@@ -867,6 +867,11 @@ function statLineHtml(p) {
   return `<span class="stat-line">${statBits(p).map(b => `<i>${b}</i>`).join(' &middot; ')}</span>`;
 }
 
+// Lowercase name with accents removed, so "sengun" finds "Alperen Şengün".
+function plainName(str) {
+  return String(str).normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/ı/g, 'i').toLowerCase();
+}
+
 function ordinal(n) {
   const r = Math.round(n);
   const mod100 = r % 100;
@@ -1030,7 +1035,7 @@ function percentileBasis(rows, league, season) {
 
 function populateTeams() {
   const sel = document.getElementById('teamSelect');
-  const teams = [...new Set(DATA[state.league][state.season].map(r => r.team.split('/')[0]))].sort();
+  const teams = [...new Set(DATA[state.league][state.season].flatMap(r => r.team.split('/')))].sort();
   sel.innerHTML = '<option value="">All teams</option>' + teams.map(t => `<option value="${t}">${t}</option>`).join('');
   sel.value = '';
   state.team = '';
@@ -1040,7 +1045,7 @@ function render() {
   writeHash();
   const raw = DATA[state.league][state.season];
   let rows = raw.filter(r => r.mpg >= state.mpg && r.ppg >= state.ppg && r.g >= state.g &&
-    (state.search === '' || r.player.toLowerCase().includes(state.search)) &&
+    (state.search === '' || plainName(r.player).includes(plainName(state.search))) &&
     (state.team === '' || r.team.split('/').includes(state.team)));
 
   // Team rank only makes sense with one team picked. Compute it live from the shown rows
@@ -1298,7 +1303,7 @@ function applyUniverse(pool, league, season, config) {
     const bucket = position === 'random' ? pickRandom(['Guard', 'Forward', 'Center']) : position;
     filtered = pool.filter(p => PLAYER_POS[league][p.player] === bucket);
   } else if (universe === 'team') {
-    const teams = [...new Set(pool.map(p => p.team.split('/')[0]))];
+    const teams = [...new Set(pool.flatMap(p => p.team.split('/')))];
     const t = (team === 'random' || !teams.includes(team)) ? pickRandom(teams) : team;
     filtered = pool.filter(p => p.team.split('/').includes(t));
   } else {
@@ -1317,7 +1322,7 @@ function generateRound(config) {
   if (config.universe === 'position' && config.position === 'random') {
     config = { ...config, position: pickRandom(['Guard', 'Forward', 'Center']) };
   } else if (config.universe === 'team') {
-    const teams = [...new Set(rawPool.map(p => p.team.split('/')[0]))];
+    const teams = [...new Set(rawPool.flatMap(p => p.team.split('/')))];
     if (config.team === 'random' || !teams.includes(config.team)) config = { ...config, team: pickRandom(teams) };
   }
   const pool = applyUniverse(rawPool, league, season, config);
@@ -1398,7 +1403,7 @@ function populateGameTeams() {
   const sel = document.getElementById('teamToggle');
   let teams = [];
   if (gameConfig.season !== 'random') {
-    teams = [...new Set(DATA[gameConfig.league][gameConfig.season].map(r => r.team.split('/')[0]))].sort();
+    teams = [...new Set(DATA[gameConfig.league][gameConfig.season].flatMap(r => r.team.split('/')))].sort();
     if (!teams.includes(gameConfig.team)) gameConfig.team = teams[0];
   } else {
     gameConfig.team = 'random';
@@ -1896,7 +1901,7 @@ function populateDuelTeams() {
   const sel = document.getElementById('duelTeamToggle');
   let teams = [];
   if (duelConfig.season !== 'random') {
-    teams = [...new Set(DATA[duelConfig.league][duelConfig.season].map(r => r.team.split('/')[0]))].sort();
+    teams = [...new Set(DATA[duelConfig.league][duelConfig.season].flatMap(r => r.team.split('/')))].sort();
     if (!teams.includes(duelConfig.team)) duelConfig.team = teams[0];
   } else {
     duelConfig.team = 'random';
@@ -1991,7 +1996,7 @@ function refreshDuelAnchorSuggestions() {
     return;
   }
   const pool = duelPreviewPool(duelConfig);
-  const matches = pool.filter(p => p.player.toLowerCase().includes(q)).slice(0, 8);
+  const matches = pool.filter(p => plainName(p.player).includes(plainName(q))).slice(0, 8);
   box.innerHTML = matches.length
     ? matches.map(p => `<div class="anchor-suggestion" data-player="${p.player.replace(/"/g, '&quot;')}">${p.player} <span style="color:var(--ink-faint)">${p.team}</span></div>`).join('')
     : `<div class="anchor-suggestion-empty">No matches in the current pool.</div>`;
@@ -2641,6 +2646,8 @@ refreshBestLabels();
 // Apply a shared link on load (after everything above is defined).
 applyHash(INITIAL_HASH);
 window.addEventListener('hashchange', () => { if (location.hash !== '') applyHash(location.hash); });
+// A tab left open past midnight ET should show the new day when it comes back.
+document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDailyCard(); });
 </script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "91bb9936904b454a96711ebc8b5ea6ab"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
