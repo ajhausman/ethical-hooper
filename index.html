@@ -230,6 +230,17 @@
   .conf-badge{color:var(--accent); font-size:11px; margin-left:6px;}
   .results-table .confidence-col{display:none;}
   .results-table.with-confidence .confidence-col{display:table-cell;}
+  .stat-line{display:block; color:var(--ink-soft); font-size:11px; font-weight:400; margin-top:2px; line-height:1.35;}
+  .stat-line i{font-style:normal; white-space:nowrap;}
+  .duel-card .duel-stats{font-size:11px; font-weight:400; color:var(--ink-soft); margin-top:6px; line-height:1.4;}
+  .duel-card .duel-stats i{font-style:normal; display:block;}
+  .rr-matchup-stats{display:block; color:var(--ink-soft); font-size:11px; font-weight:400; margin-top:2px; line-height:1.35;}
+  @media (max-width:520px){
+    .results-table td, .results-table th{padding:7px 6px;}
+    .duel-stage{gap:8px;}
+    .duel-card{padding:20px 10px;}
+    .duel-card .duel-name{font-size:17px;}
+  }
   .results-actions{display:flex; justify-content:space-between; align-items:center;}
 
   .anchor-picker{position:relative; max-width:320px;}
@@ -680,6 +691,14 @@ for (const lg of ['nba', 'wnba']) {
   for (const sea in ALL_STARS_RAW[lg]) {
     ALL_STARS[lg][sea] = new Set(ALL_STARS_RAW[lg][sea]);
   }
+}
+
+// Short stat bits shown on reveal so people can see why a player scored as they did.
+function statBits(p) {
+  return [`${p.ppg.toFixed(1)} PPG`, `${p.fgpct.toFixed(0)}% FG pts`, `${ordinal(p.foulPctile)} FTA rate`];
+}
+function statLineHtml(p) {
+  return `<span class="stat-line">${statBits(p).map(b => `<i>${b}</i>`).join(' &middot; ')}</span>`;
 }
 
 function ordinal(n) {
@@ -1415,7 +1434,7 @@ function renderResults(round) {
       : '';
     return `<tr>
       <td class="rr-rank">${i + 1}</td>
-      <td class="rr-player">${p.player}<span class="rr-team">${p.team}</span></td>
+      <td class="rr-player">${p.player}<span class="rr-team">${p.team}</span>${statLineHtml(p)}</td>
       <td class="rr-actual">${pk.predictedRank}${hit}</td>
       ${confCell}
       <td><span class="score-chip" style="background:${t.bg}; color:${t.ink}">${pct.toFixed(1)}</span></td>
@@ -1843,7 +1862,8 @@ function handleDuelPick(side) {
   // marks the true winner separately, so the two signals don't get confused.
   [['left', leftCard, record.leftScore], ['right', rightCard, record.rightScore]].forEach(([cardSide, card, score]) => {
     card.classList.add('disabled', 'revealed');
-    card.querySelector('.duel-revealed').textContent = `Score: ${score.toFixed(1)}`;
+    const pl = matchup[cardSide];
+    card.querySelector('.duel-revealed').innerHTML = `Score: ${score.toFixed(1)}<div class="duel-stats">${statBits(pl).map(b => `<i>${b}</i>`).join('')}</div>`;
   });
   cards[record.pickedSide].classList.add(record.correct ? 'correct' : 'wrong');
   if (!record.tie) cards[record.actualWinnerSide].classList.add('true-winner');
@@ -1934,7 +1954,9 @@ function renderDuelResults() {
   document.getElementById('duelResultsBody').innerHTML = dround.matchups.map((m, i) => {
     const pickedPlayer = m[m.pickedSide];
     const winnerPlayer = m.tie ? pickedPlayer : m[m.actualWinnerSide];
-    const matchupText = `${m.left.player} vs ${m.right.player}`;
+    const matchupText = `${m.left.player} vs ${m.right.player}` +
+      `<span class="rr-matchup-stats">${m.left.player}: ${statBits(m.left).join(', ')}</span>` +
+      `<span class="rr-matchup-stats">${m.right.player}: ${statBits(m.right).join(', ')}</span>`;
     const resultText = m.tie ? 'Tie' : (m.correct ? '✓ Correct' : `✗ ${winnerPlayer.player} was more ethical`);
     return `<tr>
       <td class="rr-rank">${i + 1}</td>
