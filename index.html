@@ -524,7 +524,7 @@
       <li><b>The score:</b> 80% comes from the share of a player's points that come from field goals. 20% comes from drawing fewer fouls per shot. Fewer free throw tries per shot scores higher.</li>
       <li><b>Percentile:</b> The score is a percentile among the players shown below. Filters change it, so a narrower group can move everyone's score.</li>
       <li><b>FTA rate %ile:</b> A player's free throw tries per shot, ranked as a percentile within that season's pool. Higher means the player draws fouls more often per shot than more of the field. Colors follow the score's percentile.</li>
-      <li><b>Avg:</b> Each player's average across every tracked season, weighted by games played in each season, not a simple average of the years. The suggested games filter is about four full seasons (15 NBA, 14 WNBA seasons are tracked).</li>
+      <li><b>Avg:</b> Each player's average across every tracked season, weighted by games played in each season, not a simple average of the years. The suggested games filter is about four full seasons (<span id="seasonCounts">15 NBA, 14 WNBA</span> seasons are tracked).</li>
       <li><b>Who is included:</b> Players averaging 15+ minutes a game, with at least 10 games (NBA) or 5 games (WNBA) in a season. Seasons with fewer games are left out.</li>
       <li><b>Data:</b> <a href="https://www.basketball-reference.com/" target="_blank" rel="noopener">Basketball-Reference</a>, refreshed nightly.</li>
     </ul>
@@ -2692,6 +2692,11 @@ refreshBestLabels();
 
 // Apply a shared link on load (after everything above is defined).
 applyHash(INITIAL_HASH);
+// Season counts in "How scoring works" come from the data, so they stay right when seasons are added.
+(() => {
+  const el = document.getElementById('seasonCounts');
+  if (el) el.textContent = ['nba', 'wnba'].map(lg => `${seasonKeys(lg).filter(k => k !== 'avg').length} ${lg.toUpperCase()}`).join(', ');
+})();
 window.addEventListener('hashchange', () => { if (location.hash !== '') applyHash(location.hash); });
 // A tab left open past midnight ET should show the new day when it comes back.
 document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshDailyCard(); });
