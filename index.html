@@ -276,6 +276,13 @@
   .stat-line i{font-style:normal; white-space:nowrap;}
   .duel-card .duel-stats{font-size:11px; font-weight:400; color:var(--ink-soft); margin-top:6px; line-height:1.4;}
   .duel-card .duel-stats i{font-style:normal; display:block;}
+  .guess-controls{display:flex; flex-direction:column; gap:12px; margin-bottom:18px;}
+  .guess-controls input[type=range]{width:100%;}
+  .guess-controls .start-btn{align-self:flex-end;}
+  .guess-val{font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif; font-size:30px; font-weight:500; line-height:1;}
+  .guess-of{font-size:13px; color:var(--ink-faint);}
+  .guess-reveal{padding:14px 16px; border-radius:8px; font-size:14px; line-height:1.5; margin-bottom:18px;}
+  .guess-reveal b{font-size:18px;}
   .rr-matchup-stats{display:block; color:var(--ink-soft); font-size:11px; font-weight:400; margin-top:2px; line-height:1.35;}
   .results-actions{display:flex; justify-content:space-between; align-items:center;}
 
@@ -574,6 +581,7 @@
     <div class="play-mode-tabs">
       <button class="play-mode-tab active" data-mode="rank">Rank the Hoopers</button>
       <button class="play-mode-tab" data-mode="duel">1v1 Showdown</button>
+      <button class="play-mode-tab" data-mode="guess">Guess the Score</button>
     </div>
 
     <div id="rankGameContainer">
@@ -832,6 +840,78 @@
           <button class="back-link" id="duelResultsBackBtn">&larr; Back to setup</button>
           <button class="copy-btn" id="duelShareBtn">Share</button>
           <button class="start-btn" id="duelPlayAgainBtn">Play again</button>
+        </div>
+      </div>
+    </div>
+    </div>
+    <div id="guessGameContainer" style="display:none">
+    <div class="game-setup" id="guessSetup">
+      <h2 class="game-heading">Guess the Score</h2>
+      <p class="game-sub">You'll see one player's name, team, season and three stats. Guess his Ethical Hooper Score from 0 to 100. The closer you are, the more points you earn.</p>
+
+      <div class="setup-row">
+        <div class="setup-field">
+          <div class="field-label">League</div>
+          <div class="toggle-group" id="guessLeagueToggle">
+            <button class="toggle-btn guess-league-btn active" data-league="nba">NBA</button>
+            <button class="toggle-btn guess-league-btn" data-league="wnba">WNBA</button>
+          </div>
+        </div>
+        <div class="setup-field">
+          <div class="field-label">Season</div>
+          <select class="text-control" id="guessSeasonSelect"></select>
+        </div>
+      </div>
+
+      <div class="setup-row">
+        <div class="setup-field">
+          <div class="field-label">Players</div>
+          <div class="toggle-group" id="guessNToggle">
+            <button class="toggle-btn guess-n-btn active" data-n="5">5</button>
+            <button class="toggle-btn guess-n-btn" data-n="10">10</button>
+          </div>
+        </div>
+      </div>
+      <p class="game-sub" style="margin:0; font-size:12px;">Players come from the Default pool, the same filter as the suggested settings on the Rankings tab.</p>
+
+      <div class="setup-footer">
+        <div></div>
+        <button class="start-btn" id="startGuessBtn">Start</button>
+      </div>
+    </div>
+
+    <div class="game-round" id="guessRound" style="display:none">
+      <div id="guessPlayState">
+        <div class="round-meta" id="guessMeta"></div>
+        <div class="duel-progress" id="guessProgress"></div>
+        <div class="duel-stage" id="guessStage"></div>
+        <div class="guess-controls" id="guessControls">
+          <div class="guess-val"><span id="guessVal">50</span><span class="guess-of"> / 100</span></div>
+          <input type="range" id="guessSlider" min="0" max="100" step="1" value="50">
+          <button class="start-btn" id="guessSubmitBtn">Lock in guess</button>
+        </div>
+        <div class="guess-reveal" id="guessReveal" style="display:none"></div>
+        <div class="round-actions">
+          <button class="back-link" id="guessBackBtn">&larr; Back to setup</button>
+          <span></span>
+          <button class="start-btn" id="guessNextBtn" style="display:none;">Next player</button>
+        </div>
+      </div>
+
+      <div class="results" id="guessResults" style="display:none">
+        <div class="results-score">
+          <div class="results-num" id="guessResNum"></div>
+          <div class="results-label" id="guessResLabel"></div>
+        </div>
+        <div class="results-table-wrap">
+          <table class="results-table">
+            <thead><tr><th>#</th><th>Player</th><th>Guess</th><th>Real</th><th>Points</th></tr></thead>
+            <tbody id="guessResBody"></tbody>
+          </table>
+        </div>
+        <div class="results-actions">
+          <button class="back-link" id="guessResBackBtn">&larr; Back to setup</button>
+          <button class="start-btn" id="guessPlayAgainBtn">Play again</button>
         </div>
       </div>
     </div>
@@ -2501,8 +2581,8 @@ document.addEventListener('keydown', (e) => {
 function syncAccent() {
   let lg = state.league;
   if (currentView === 'play') {
-    const duel = document.querySelector('.play-mode-tab.active')?.dataset.mode === 'duel';
-    lg = duel ? duelConfig.league : gameConfig.league;
+    const mode = document.querySelector('.play-mode-tab.active')?.dataset.mode;
+    lg = mode === 'duel' ? duelConfig.league : mode === 'guess' ? guessConfig.league : gameConfig.league;
   }
   document.body.className = 'league-' + lg;
 }
@@ -2528,9 +2608,155 @@ document.querySelectorAll('.play-mode-tab').forEach(btn => {
     const mode = btn.dataset.mode;
     document.getElementById('rankGameContainer').style.display = mode === 'rank' ? '' : 'none';
     document.getElementById('duelGameContainer').style.display = mode === 'duel' ? '' : 'none';
+    document.getElementById('guessGameContainer').style.display = mode === 'guess' ? '' : 'none';
     syncAccent();
   });
 });
+
+// --- Guess the Score: setup + state ----------------------------------------
+
+let guessConfig = { league: 'nba', season: 'random', n: 5 };
+let GUESS = { round: null };
+
+// Finished seasons only: no 'avg' pseudo-season, and no season still being played.
+function guessSeasonKeys(lg) {
+  return seasonKeys(lg).filter(k => k !== 'avg' && !isInProgress(lg, k));
+}
+
+function populateGuessSeasons() {
+  const sel = document.getElementById('guessSeasonSelect');
+  const keys = guessSeasonKeys(guessConfig.league);
+  if (guessConfig.season !== 'random' && !keys.includes(guessConfig.season)) guessConfig.season = 'random';
+  sel.innerHTML = [`<option value="random"${guessConfig.season === 'random' ? ' selected' : ''}>Random</option>`]
+    .concat(keys.map(k => `<option value="${k}"${k === guessConfig.season ? ' selected' : ''}>${SEASON_LABELS[guessConfig.league][k]}</option>`))
+    .join('');
+  sel.onchange = () => { guessConfig.season = sel.value; };
+}
+
+document.querySelectorAll('.guess-league-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.guess-league-btn').forEach(b => b.classList.toggle('active', b === btn));
+    guessConfig.league = btn.dataset.league;
+    populateGuessSeasons();
+    syncAccent();
+  });
+});
+document.querySelectorAll('.guess-n-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.guess-n-btn').forEach(b => b.classList.toggle('active', b === btn));
+    guessConfig.n = Number(btn.dataset.n);
+  });
+});
+
+// Picks a random finished season (or the chosen one) and N distinct players from its
+// Default pool. Each player's real score is the stored r.score.
+function generateGuessRound(config) {
+  const lg = config.league;
+  const keys = guessSeasonKeys(lg);
+  const season = (config.season === 'random' || !keys.includes(config.season)) ? pickRandom(keys) : config.season;
+  const pool = applyUniverse(DATA[lg][season], lg, season, { universe: 'default', n: config.n });
+  const players = shuffle(pool).slice(0, Math.min(config.n, pool.length));
+  return { league: lg, season, players, idx: 0, guesses: [], revealed: false, done: false };
+}
+
+// Plain-words label for the average points on the results screen.
+function guessLabel(avg) {
+  if (avg >= 90) return 'Dead on';
+  if (avg >= 75) return 'Sharp eye';
+  if (avg >= 55) return 'Solid';
+  if (avg >= 35) return 'Rough';
+  return 'Way off';
+}
+
+function startGuessRound() {
+  GUESS.round = generateGuessRound(guessConfig);
+  document.getElementById('guessSetup').style.display = 'none';
+  document.getElementById('guessRound').style.display = '';
+  document.getElementById('guessPlayState').style.display = '';
+  document.getElementById('guessResults').style.display = 'none';
+  renderGuessTurn();
+}
+
+// Shows the current player with the slider reset to 50.
+function renderGuessTurn() {
+  const r = GUESS.round;
+  const p = r.players[r.idx];
+  const seasonLabel = SEASON_LABELS[r.league][r.season];
+  document.getElementById('guessMeta').textContent = `${r.league.toUpperCase()} • ${seasonLabel} • ${r.players.length} players`;
+  document.getElementById('guessProgress').textContent = `Player ${r.idx + 1} of ${r.players.length}`;
+  document.getElementById('guessStage').innerHTML = `
+    <div class="duel-card">
+      <div class="duel-name">${p.player}</div>
+      <div class="duel-team">${p.team} &middot; ${seasonLabel}</div>
+      <div class="duel-stats"><i>${p.ppg.toFixed(1)} PPG</i><i>${p.fgpct.toFixed(0)}% FG% of pts</i><i>FTA rate: ${ordinal(p.foulPctile)} %ile</i></div>
+    </div>`;
+  document.getElementById('guessSlider').value = 50;
+  document.getElementById('guessVal').textContent = 50;
+  document.getElementById('guessControls').style.display = '';
+  document.getElementById('guessReveal').style.display = 'none';
+  document.getElementById('guessNextBtn').style.display = 'none';
+}
+
+// Locks the slider value, scores it (100 minus the miss, floored at 0) and reveals the real score.
+function submitGuess() {
+  const r = GUESS.round;
+  if (!r || r.revealed || r.done) return;
+  const p = r.players[r.idx];
+  const guess = Number(document.getElementById('guessSlider').value);
+  const miss = Math.abs(guess - p.score);
+  const points = Math.max(0, 100 - miss);
+  r.guesses.push({ player: p, guess, real: p.score, points });
+  r.revealed = true;
+  const t = tierInfo(p.score);
+  const box = document.getElementById('guessReveal');
+  box.style.background = t.bg;
+  box.style.color = t.ink;
+  box.innerHTML = `Real score: <b>${p.score.toFixed(1)}</b><br>You were ${miss.toFixed(1)} off. <b>+${points.toFixed(1)} pts</b>`;
+  box.style.display = '';
+  document.getElementById('guessControls').style.display = 'none';
+  const next = document.getElementById('guessNextBtn');
+  next.textContent = r.idx + 1 >= r.players.length ? 'See results' : 'Next player';
+  next.style.display = '';
+}
+
+function nextGuessTurn() {
+  const r = GUESS.round;
+  if (!r || !r.revealed) return;
+  if (r.idx + 1 >= r.players.length) { showGuessResults(); return; }
+  r.idx += 1;
+  r.revealed = false;
+  renderGuessTurn();
+}
+
+function showGuessResults() {
+  const r = GUESS.round;
+  r.done = true;
+  const avg = r.guesses.reduce((s, g) => s + g.points, 0) / r.guesses.length;
+  document.getElementById('guessPlayState').style.display = 'none';
+  document.getElementById('guessResults').style.display = '';
+  document.getElementById('guessResNum').textContent = avg.toFixed(1);
+  document.getElementById('guessResLabel').textContent = `average points out of 100 • ${guessLabel(avg)}`;
+  document.getElementById('guessResBody').innerHTML = r.guesses.map((g, i) =>
+    `<tr><td>${i + 1}</td><td class="rr-player">${g.player.player}<span class="stat-line">${g.player.team}</span></td>` +
+    `<td>${g.guess}</td><td>${g.real.toFixed(1)}</td><td>+${g.points.toFixed(1)}</td></tr>`
+  ).join('');
+}
+
+document.getElementById('startGuessBtn').addEventListener('click', startGuessRound);
+document.getElementById('guessSlider').addEventListener('input', e => {
+  document.getElementById('guessVal').textContent = e.target.value;
+});
+document.getElementById('guessSubmitBtn').addEventListener('click', submitGuess);
+document.getElementById('guessNextBtn').addEventListener('click', nextGuessTurn);
+document.getElementById('guessPlayAgainBtn').addEventListener('click', startGuessRound);
+['guessBackBtn', 'guessResBackBtn'].forEach(id => {
+  document.getElementById(id).addEventListener('click', () => {
+    document.getElementById('guessRound').style.display = 'none';
+    document.getElementById('guessSetup').style.display = '';
+  });
+});
+
+populateGuessSeasons();
 
 populateGameSeasons();
 populateDuelSeasons();
