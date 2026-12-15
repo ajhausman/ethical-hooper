@@ -1,7 +1,7 @@
 name: Rebuild data
 
 # Test run: rebuilds the data from Basketball-Reference and uploads the results
-# for review. It does not change index.html in the repo or the live site.
+# for review. It does not change data/data.js, index.html or the live site.
 on:
   workflow_dispatch:
   push:
@@ -25,12 +25,12 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p rebuilt out
-          cp index.html rebuilt/index.html
-          python tools/build_data.py --cache html_cache --out out --inject rebuilt/index.html 2>&1 | tee out/build_log.txt
+          cp data/data.js rebuilt/data.js
+          python tools/build_data.py --cache html_cache --out out --data-file rebuilt/data.js 2>&1 | tee out/build_log.txt
       - name: Save results to the rebuild-output branch for review
         if: always()
         run: |
-          mkdir -p /tmp/pub && cp -r out /tmp/pub/ && cp rebuilt/index.html /tmp/pub/index.rebuilt.html || true
+          mkdir -p /tmp/pub && cp -r out /tmp/pub/ && mkdir -p /tmp/pub/rebuilt && cp rebuilt/data.js /tmp/pub/rebuilt/data.js || true
           cd /tmp/pub
           git init -q -b rebuild-output
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" add -A
