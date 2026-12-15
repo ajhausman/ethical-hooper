@@ -1,29 +1,42 @@
 #!/usr/bin/env python3
 """Safety check run before the nightly refresh saves new data.
 
-Compares a newly built data file with the previous one and fails (exit 1) if
-any season lost more than 20% of its players or vanished, so a broken page
-fetch can never wipe data off the live site.
+Compares a newly built data file with the previous one, season by season name
+(so "2025-26" is compared with "2025-26" even after a new season shifts the
+slots), and fails (exit 1) if a season in both files lost more than 20% of its
+players or a league lost more than 20% overall. A broken page fetch can then
+never wipe data off the live site. Seasons that are new, or that dropped off
+the oldest end, are fine.
 
 Usage: python3 tools/check_data.py OLD_DATA_JS NEW_DATA_JS
 """
 import json, re, sys
 
-def season_counts(path):
+def load(path, name):
     text = open(path, encoding='utf-8').read()
-    body = text[text.index('const RAW_DATA = ') + len('const RAW_DATA = '):]
-    body = body[:body.index('\n};') + 2]
+    body = text[text.index(f'const {name} = ') + len(f'const {name} = '):]
+    body = body[:body.index('\n};') + 2] if name == 'RAW_DATA' else body[:body.index(';\n')]
     body = re.sub(r'(\b(?:nba|wnba|current|prior\d*|avg)\b)\s*:', r'"\1":', body)
-    data = json.loads(body)
-    return {(lg, key): len(rows) for lg, seasons in data.items() for key, rows in seasons.items()}
+    return json.loads(body if name == 'RAW_DATA' else body.replace("'", '"'))
+
+def season_counts(path):
+    data = load(path, 'RAW_DATA')
+    try:
+        labels = load(path, 'SEASON_LABELS')
+    except ValueError:  # older files had no labels: compare by slot instead
+        labels = {lg: {k: k for k in seasons} for lg, seasons in data.items()}
+    return {(lg, labels[lg][key]): len(rows) for lg, seasons in data.items() for key, rows in seasons.items() if key != 'avg'}
 
 old, new = season_counts(sys.argv[1]), season_counts(sys.argv[2])
 problems = []
 for k, n in old.items():
-    if k not in new:
-        problems.append(f'{k[0]} {k[1]}: missing in new data')
-    elif new[k] < 0.8 * n:
+    if k in new and new[k] < 0.8 * n:
         problems.append(f'{k[0]} {k[1]}: {n} players before, {new[k]} now')
+for lg in {k[0] for k in old}:
+    before = sum(n for k, n in old.items() if k[0] == lg)
+    after = sum(n for k, n in new.items() if k[0] == lg)
+    if after < 0.8 * before:
+        problems.append(f'{lg}: {before} player-seasons before, {after} now')
 for p in problems:
     print('PROBLEM', p)
 print('ok' if not problems else f'{len(problems)} problem(s); not saving')
