@@ -256,6 +256,38 @@
   .duel-card.wrong{border-color:var(--bad-ink); background:var(--bad-bg);}
   .duel-card.true-winner .duel-name{font-weight:800;}
   .duel-vs{display:flex; align-items:center; justify-content:center; font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif; font-size:15px; color:var(--ink-faint); font-weight:500; padding:0 4px;}
+
+  /* Player season card */
+  .player-link{background:none; border:none; padding:0; font:inherit; color:inherit; cursor:pointer; text-align:left; text-decoration:underline; text-decoration-color:var(--line); text-underline-offset:3px;}
+  .player-link:hover{text-decoration-color:var(--accent);}
+  .pc-backdrop{position:fixed; inset:0; background:rgba(28,26,21,.45); display:none; align-items:flex-start; justify-content:center; padding:48px 16px; z-index:50; overflow-y:auto;}
+  .pc-backdrop.open{display:flex;}
+  .pc-card{background:var(--panel); border-radius:10px; max-width:880px; width:100%; padding:24px 26px; box-shadow:0 12px 40px rgba(0,0,0,.2);}
+  .pc-head{display:flex; justify-content:space-between; align-items:baseline; gap:12px; border-bottom:2px solid var(--ink); padding-bottom:10px;}
+  .pc-name{font-size:22px; font-weight:600;}
+  .pc-meta{font-size:12px; color:var(--ink-soft); margin-top:2px;}
+  .pc-close{background:none; border:none; font-size:22px; cursor:pointer; color:var(--ink-soft); line-height:1;}
+  .pc-bars{display:flex; align-items:flex-end; gap:4px; height:90px; margin:18px 0 4px;}
+  .pc-bar{flex:1; border-radius:3px 3px 0 0; min-height:3px; position:relative;}
+  .pc-bar-labels{display:flex; gap:4px; font-size:10px; color:var(--ink-faint); margin-bottom:14px;}
+  .pc-bar-labels span{flex:1; text-align:center; overflow:hidden; white-space:nowrap;}
+  .pc-note{font-size:12px; color:var(--ink-soft); line-height:1.5; margin:0 0 12px;}
+  .pc-table{width:100%; border-collapse:collapse; font-size:13px;}
+  .pc-table th{font-size:10px; white-space:nowrap; text-transform:uppercase; letter-spacing:.05em; color:var(--ink-soft); text-align:right; padding:6px 8px; border-bottom:1px solid var(--line); font-weight:600;}
+  .pc-table td{white-space:nowrap; padding:6px 8px; border-bottom:1px solid var(--line-soft); text-align:right;}
+  .pc-table th:first-child, .pc-table td:first-child, .pc-table th:nth-child(2), .pc-table td:nth-child(2){text-align:left;}
+  .pc-table tr.pc-avg td{font-weight:600; border-top:2px solid var(--line);}
+  .pc-table tr.pc-click{cursor:pointer;}
+  .pc-table tr.pc-click:hover td{background:var(--bg);}
+
+  /* Daily challenge */
+  .daily-card{display:flex; justify-content:space-between; align-items:center; gap:16px; border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; padding:14px 18px; margin:0 0 26px; background:var(--panel); max-width:640px;}
+  .daily-kicker{font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); font-weight:700;}
+  .daily-title{font-size:15px; font-weight:600; margin-top:2px;}
+  .daily-sub{font-size:12px; color:var(--ink-soft); margin-top:3px;}
+  .daily-share{border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:0 0 20px; background:var(--panel); max-width:520px;}
+  .daily-share pre{font-family:inherit; font-size:14px; margin:0 0 10px; white-space:pre-wrap; line-height:1.5;}
+  .copy-btn{background:var(--ink); color:var(--on-toolbar); border:none; border-radius:6px; padding:8px 14px; font:inherit; font-size:13px; font-weight:600; cursor:pointer;}
 </style>
 </head>
 <body class="league-nba">
@@ -352,6 +384,15 @@
       <h2 class="game-heading">Rank the Hoopers</h2>
       <p class="game-sub">You'll get a set of players with names and teams only, no stats. "Ethical" mostly means field-goal scoring share, plus a smaller foul-drawing factor.</p>
 
+      <div class="daily-card">
+        <div>
+          <div class="daily-kicker" id="dailyKicker">Daily challenge</div>
+          <div class="daily-title">Today's 5: the same players for everyone</div>
+          <div class="daily-sub" id="dailyStatus">New players every day at midnight UTC.</div>
+        </div>
+        <button class="start-btn" id="dailyBtn">Play today's</button>
+      </div>
+
       <div class="setup-row">
         <div class="setup-field">
           <div class="field-label">League</div>
@@ -436,6 +477,10 @@
         <div class="results-score">
           <div class="results-num" id="resultsNum"></div>
           <div class="results-label" id="resultsLabel"></div>
+        </div>
+        <div class="daily-share" id="dailyShare" style="display:none">
+          <pre id="dailyShareText"></pre>
+          <button class="copy-btn" id="dailyCopyBtn">Copy result</button>
         </div>
         <div class="results-highlights" id="resultsHighlights"></div>
         <div class="results-table-wrap">
@@ -576,6 +621,22 @@
       </div>
     </div>
     </div>
+  </div>
+</div>
+
+<div class="pc-backdrop" id="playerCard" role="dialog" aria-modal="true" aria-labelledby="pcName">
+  <div class="pc-card">
+    <div class="pc-head">
+      <div><div class="pc-name" id="pcName"></div><div class="pc-meta" id="pcMeta"></div></div>
+      <button class="pc-close" id="pcClose" aria-label="Close">&times;</button>
+    </div>
+    <div class="pc-bars" id="pcBars"></div>
+    <div class="pc-bar-labels" id="pcBarLabels"></div>
+    <p class="pc-note">Season score compares a player to everyone with 15+ minutes a game that season, so it stays the same no matter how you filter the table. Click a season to open it in the table.</p>
+    <table class="pc-table">
+      <thead><tr><th>Season</th><th>Team</th><th>G</th><th>MPG</th><th>PPG</th><th>FG% of pts</th><th>FTA rate %ile</th><th>Season score</th></tr></thead>
+      <tbody id="pcBody"></tbody>
+    </table>
   </div>
 </div>
 
@@ -744,7 +805,7 @@ function render() {
     const t = tierInfo(pct);
     return `<tr>
       <td class="rank">${i+1}</td>
-      <td class="player">${r.player}</td>
+      <td class="player"><button class="player-link" data-player="${escapeAttr(r.player)}">${r.player}</button></td>
       <td class="team">${r.team}</td>
       <td>${r.g}</td>
       <td>${r.mpg.toFixed(1)}</td>
@@ -841,12 +902,15 @@ let GAME = { round: null };
 
 // --- Chunk 1: round-generation logic -----------------------------------
 
-function pickRandom(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+// RNG is Math.random everywhere except while the daily challenge builds its
+// round, when it is swapped for a date-seeded generator so everyone gets the same 5.
+let RNG = Math.random;
+function pickRandom(arr) { return arr[Math.floor(RNG() * arr.length)]; }
 
 function shuffle(arr) {
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(RNG() * (i + 1));
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
@@ -1325,8 +1389,10 @@ function renderHighlights(round) {
 function renderResults(round) {
   const res = round.result;
   document.getElementById('resultsNum').textContent = res.score.toFixed(1);
-  document.getElementById('resultsLabel').textContent = scoreLabel(res.score);
+  const label = scoreLabel(res.score);
+  document.getElementById('resultsLabel').textContent = label;
   renderHighlights(round);
+  renderDailyShare(round, label);
 
   const pickByName = {};
   res.picks.forEach(pk => { pickByName[pk.player] = pk; });
@@ -1936,6 +2002,182 @@ document.querySelectorAll('.play-mode-tab').forEach(btn => {
 
 populateGameSeasons();
 populateDuelSeasons();
+
+/* ============================================================
+   PLAYER SEASON CARD (Rankings tab)
+   ============================================================ */
+function escapeAttr(str) {
+  return String(str).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+}
+
+function openPlayerCard(name) {
+  const lg = state.league;
+  const seasons = SEASON_KEYS.filter(k => k !== 'avg');
+  const rows = [];
+  for (const k of seasons) {
+    const r = DATA[lg][k].find(x => x.player === name);
+    if (r) rows.push({ key: k, r });
+  }
+  const avg = DATA[lg].avg.find(x => x.player === name);
+  document.getElementById('pcName').textContent = name;
+  const pos = PLAYER_POS[lg][name];
+  document.getElementById('pcMeta').textContent =
+    `${lg.toUpperCase()}${pos ? ' • ' + pos : ''} • ${rows.length} season${rows.length === 1 ? '' : 's'} in the index`;
+
+  // Bars run oldest to newest, one slot for every tracked season so gaps show.
+  const oldestFirst = seasons.slice().reverse();
+  const byKey = Object.fromEntries(rows.map(x => [x.key, x.r]));
+  document.getElementById('pcBars').innerHTML = oldestFirst.map(k => {
+    const r = byKey[k];
+    if (!r) return `<div class="pc-bar" style="height:0" title="${SEASON_LABELS[lg][k]}: not in the index"></div>`;
+    const t = tierInfo(r.score);
+    return `<div class="pc-bar" style="height:${Math.max(3, r.score)}%; background:${t.ink}" title="${SEASON_LABELS[lg][k]}: ${r.score.toFixed(1)}"></div>`;
+  }).join('');
+  document.getElementById('pcBarLabels').innerHTML = oldestFirst.map(k =>
+    `<span>${SEASON_LABELS[lg][k].slice(-2)}</span>`).join('');
+
+  const rowHtml = (label, r, cls, key) => {
+    const t = tierInfo(r.score);
+    return `<tr class="${cls}"${key ? ` data-season="${key}"` : ''}>
+      <td>${label}</td><td>${r.team}</td><td>${r.g}</td><td>${r.mpg.toFixed(1)}</td><td>${r.ppg.toFixed(1)}</td>
+      <td>${r.fgpct.toFixed(1)}%</td><td>${ordinal(r.foulPctile)}</td>
+      <td><span class="score-chip" style="background:${t.bg}; color:${t.ink}">${r.score.toFixed(1)}</span></td></tr>`;
+  };
+  document.getElementById('pcBody').innerHTML =
+    rows.map(({ key, r }) => rowHtml(SEASON_LABELS[lg][key], r, 'pc-click', key)).join('') +
+    (avg ? rowHtml(SEASON_LABELS[lg].avg, avg, 'pc-avg pc-click', 'avg') : '');
+  document.getElementById('playerCard').classList.add('open');
+  document.getElementById('pcClose').focus();
+}
+
+function closePlayerCard() { document.getElementById('playerCard').classList.remove('open'); }
+
+document.getElementById('tbody').addEventListener('click', (e) => {
+  const btn = e.target.closest('.player-link');
+  if (btn) openPlayerCard(btn.dataset.player);
+});
+document.getElementById('pcClose').addEventListener('click', closePlayerCard);
+document.getElementById('playerCard').addEventListener('click', (e) => {
+  if (e.target.id === 'playerCard') { closePlayerCard(); return; }
+  const tr = e.target.closest('tr.pc-click');
+  if (!tr) return;
+  // Jump the table to that season, searched to this player.
+  const name = document.getElementById('pcName').textContent;
+  closePlayerCard();
+  document.querySelectorAll('.season-btn').forEach(b => b.classList.toggle('active', b.dataset.season === tr.dataset.season));
+  applySeason(tr.dataset.season);
+  // Clear the stat filters so this player is never hidden by them.
+  state.mpg = 0; state.ppg = 0; state.g = 0; state.team = '';
+  mpgSlider.value = 0; ppgSlider.value = 0; gSlider.value = 0;
+  document.getElementById('mpgVal').textContent = 0;
+  document.getElementById('ppgVal').textContent = 0;
+  document.getElementById('gVal').textContent = 0;
+  document.getElementById('teamSelect').value = '';
+  state.search = name.toLowerCase();
+  document.getElementById('searchBox').value = name;
+  render();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePlayerCard(); });
+
+/* ============================================================
+   DAILY CHALLENGE (Rank the Hoopers)
+   Everyone gets the same 5 players on the same UTC day. The round is built
+   by the normal generateRound(), with RNG swapped for a generator seeded
+   from the date. Note: rebuilding the data changes the pools, which can
+   change that day's players, so only refresh data between days.
+   ============================================================ */
+const DAILY_START = Date.UTC(2026, 11, 15); // Daily #1
+function dailyInfo() {
+  const now = new Date();
+  const date = now.toISOString().slice(0, 10);
+  const num = Math.floor((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - DAILY_START) / 86400000) + 1;
+  return { date, num };
+}
+function seededRng(text) {
+  let h = 1779033703 ^ text.length;
+  for (let i = 0; i < text.length; i++) { h = Math.imul(h ^ text.charCodeAt(i), 3432918353); h = (h << 13) | (h >>> 19); }
+  let a = h >>> 0;
+  return function () { // mulberry32
+    a |= 0; a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function dailyStore(date, value) {
+  const key = 'ehi-daily-' + date;
+  try {
+    if (value === undefined) return JSON.parse(localStorage.getItem(key) || 'null');
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value));
+  } catch (e) { return null; }
+}
+function buildDailyRound() {
+  const { date, num } = dailyInfo();
+  RNG = seededRng('ethical-hooper-' + date);
+  try {
+    const league = pickRandom(['nba', 'wnba']);
+    const season = pickRandom(SEASON_KEYS.filter(k => k !== 'avg'));
+    const round = generateRound({ league, season, n: 5, confidence: false, universe: 'default', position: 'Guard', team: 'random' });
+    round.daily = { date, num };
+    return round;
+  } finally {
+    RNG = Math.random;
+  }
+}
+function refreshDailyCard() {
+  const { date, num } = dailyInfo();
+  document.getElementById('dailyKicker').textContent = `Daily challenge #${num}`;
+  const saved = dailyStore(date);
+  document.getElementById('dailyStatus').textContent = saved
+    ? `You scored ${saved.score.toFixed(1)} today. New players tomorrow.`
+    : 'New players every day at midnight UTC.';
+  document.getElementById('dailyBtn').textContent = saved ? "Replay today's" : "Play today's";
+}
+function startDailyRound() {
+  GAME.round = buildDailyRound();
+  document.getElementById('gameSetup').style.display = 'none';
+  document.getElementById('gameRound').style.display = '';
+  document.getElementById('board').style.display = '';
+  document.getElementById('roundActions').style.display = '';
+  document.getElementById('resultsPanel').style.display = 'none';
+  renderRoundMeta(GAME.round);
+  document.getElementById('roundMeta').textContent = `Daily challenge #${GAME.round.daily.num} • ` + document.getElementById('roundMeta').textContent;
+  initBoard(GAME.round);
+}
+function renderDailyShare(round, label) {
+  const box = document.getElementById('dailyShare');
+  if (!round.daily) { box.style.display = 'none'; return; }
+  const { exact, close } = computeHighlights(round);
+  const exactSet = new Set(exact.map(p => p.player)), closeSet = new Set(close.map(p => p.player));
+  // One square per slot, in the order you ranked them.
+  const grid = round.submittedOrder.map(p => exactSet.has(p.player) ? '🟩' : closeSet.has(p.player) ? '🟨' : '🟥').join('');
+  const seasonLabel = SEASON_LABELS[round.league][round.season];
+  const saved = dailyStore(round.daily.date);
+  const first = !saved;
+  dailyStore(round.daily.date, { score: round.result.score, grid });
+  const shown = saved || { score: round.result.score, grid };
+  const text = `Ethical Hooper Daily #${round.daily.num} (${round.league.toUpperCase()} ${seasonLabel})\n` +
+    `${shown.score.toFixed(1)}${first ? ' ' + label : ''}\n${shown.grid}\nhttps://ajhausman.github.io/ethical-hooper/`;
+  document.getElementById('dailyShareText').textContent = (first ? '' : 'Your first try today:\n') + text;
+  box.dataset.share = text;
+  box.style.display = '';
+  refreshDailyCard();
+}
+document.getElementById('dailyBtn').addEventListener('click', startDailyRound);
+document.getElementById('dailyCopyBtn').addEventListener('click', async () => {
+  const text = document.getElementById('dailyShare').dataset.share;
+  const btn = document.getElementById('dailyCopyBtn');
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e2) {}
+    ta.remove();
+  }
+  btn.textContent = 'Copied';
+  setTimeout(() => { btn.textContent = 'Copy result'; }, 1500);
+});
+refreshDailyCard();
 </script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "91bb9936904b454a96711ebc8b5ea6ab"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
