@@ -233,6 +233,13 @@ def build(args):
                 b = position_bucket(r['pos'])
                 if b:
                     pos_map[league][r['player']] = b
+        if not all_stars[league] and args.inject:
+            # Basketball-Reference's WNBA pages have no Awards column, so keep the
+            # All-Star lists already on the page for this league.
+            all_stars[league] = existing_all_stars(args.inject).get(league, {})
+            if 'avg' in all_stars[league]:
+                del all_stars[league]['avg']
+            print(f'{league}: no All-Stars on the stats pages, kept {len(all_stars[league])} seasons from the current page')
         avg = build_avg(pools)
         data[league]['avg'] = [page_row(r) for r in avg]
         labels[league]['avg'] = f'Avg ({N_SEASONS}yr)'
@@ -256,6 +263,11 @@ def build(args):
     if args.inject:
         inject(args.inject, js, labels)
     return data
+
+def existing_all_stars(path):
+    html = open(path, encoding='utf-8').read()
+    m = re.search(r'const ALL_STARS_RAW = (.*?);\n', html)
+    return json.loads(m.group(1)) if m else {}
 
 def inject(path, js, labels):
     html = open(path, encoding='utf-8').read()

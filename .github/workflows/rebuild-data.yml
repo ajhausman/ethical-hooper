@@ -8,6 +8,9 @@ on:
     branches: [rebuild-2026-12]
     paths: ['tools/**', '.github/workflows/rebuild-data.yml']
 
+permissions:
+  contents: write
+
 jobs:
   rebuild:
     runs-on: ubuntu-latest
@@ -23,6 +26,15 @@ jobs:
           mkdir -p rebuilt out
           cp index.html rebuilt/index.html
           python tools/build_data.py --cache html_cache --out out --inject rebuilt/index.html 2>&1 | tee out/build_log.txt
+      - name: Save results to the rebuild-output branch for review
+        if: always()
+        run: |
+          mkdir -p /tmp/pub && cp -r out /tmp/pub/ && cp rebuilt/index.html /tmp/pub/index.rebuilt.html || true
+          cd /tmp/pub
+          git init -q -b rebuild-output
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" add -A
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -qm "Rebuild output from run ${{ github.run_id }}"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" rebuild-output
       - uses: actions/upload-artifact@v4
         if: always()
         with:
