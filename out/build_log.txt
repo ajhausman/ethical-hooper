@@ -1,0 +1,32 @@
+nba 2026-27: 499 players, 300 in pool, 0 All-Stars
+nba 2025-26: 583 players, 392 in pool, 28 All-Stars
+nba 2024-25: 570 players, 368 in pool, 26 All-Stars
+nba 2023-24: 573 players, 337 in pool, 26 All-Stars
+nba 2022-23: 540 players, 343 in pool, 27 All-Stars
+nba 2021-22: 606 players, 379 in pool, 27 All-Stars
+nba 2020-21: 541 players, 369 in pool, 27 All-Stars
+nba 2019-20: 530 players, 342 in pool, 25 All-Stars
+nba 2018-19: 531 players, 339 in pool, 27 All-Stars
+nba 2017-18: 541 players, 348 in pool, 28 All-Stars
+nba 2016-17: 487 players, 329 in pool, 25 All-Stars
+nba 2015-16: 477 players, 317 in pool, 26 All-Stars
+nba 2014-15: 493 players, 339 in pool, 28 All-Stars
+nba 2013-14: 483 players, 314 in pool, 25 All-Stars
+nba 2012-13: 470 players, 309 in pool, 25 All-Stars
+wnba 2026: 238 players, 135 in pool, 0 All-Stars
+wnba 2025: 182 players, 112 in pool, 0 All-Stars
+wnba 2024: 157 players, 98 in pool, 0 All-Stars
+wnba 2023: 156 players, 92 in pool, 0 All-Stars
+wnba 2022: 166 players, 101 in pool, 0 All-Stars
+wnba 2021: 155 players, 105 in pool, 0 All-Stars
+wnba 2020: 145 players, 97 in pool, 0 All-Stars
+wnba 2019: 157 players, 94 in pool, 0 All-Stars
+wnba 2018: 157 players, 88 in pool, 0 All-Stars
+wnba 2017: 157 players, 90 in pool, 0 All-Stars
+wnba 2016: 158 players, 91 in pool, 0 All-Stars
+wnba 2015: 159 players, 106 in pool, 0 All-Stars
+wnba 2014: 154 players, 91 in pool, 0 All-Stars
+wnba 2013: 146 players, 92 in pool, 0 All-Stars
+  warning: wnba prior4: kept All-Star 'Brittney Griner' matched 0 players, dropped
+wnba: no All-Stars on the stats pages, kept 14 seasons from rebuilt/data.js
+wrote rebuilt/data.js
