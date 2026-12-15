@@ -2034,7 +2034,14 @@ function buildSeededRound(cfg, seed) {
 // Reads a challenge link. Any bad value returns null, so the page shows the normal setup.
 function parseChallenge(h) {
   const seed = h.challenge;
-  const lg = h.lg, s = h.s, u = h.u;
+  const lg = h.lg, u = h.u;
+  // Links store a season's name (like 2025-26) so they keep working after a new
+  // season shifts the slots. Map it back to its slot here.
+  let s = h.s;
+  if (lg !== 'random' && SEASON_LABELS[lg]) {
+    const key = Object.keys(SEASON_LABELS[lg]).find(k => SEASON_LABELS[lg][k] === s && k !== 'avg');
+    if (key) s = key;
+  }
   const pos = h.pos === undefined ? 'Guard' : h.pos;
   const tm = h.tm === undefined ? 'random' : h.tm;
   const n = intInRange(h.n, 3, 15);
@@ -2056,7 +2063,8 @@ function parseChallenge(h) {
 }
 function challengeLink(round) {
   const c = round.cfg;
-  let h = `#challenge=${round.seed}&lg=${c.league}&s=${encodeURIComponent(c.season)}&n=${c.n}&u=${c.universe}` +
+  const seasonName = (c.league !== 'random' && c.season !== 'random' && c.season !== 'avg') ? SEASON_LABELS[c.league][c.season] : c.season;
+  let h = `#challenge=${round.seed}&lg=${c.league}&s=${encodeURIComponent(seasonName)}&n=${c.n}&u=${c.universe}` +
     `&pos=${encodeURIComponent(c.position)}&tm=${encodeURIComponent(c.team)}`;
   if (c.hard) h += '&hard=1';
   if (c.confidence) h += '&conf=1';
