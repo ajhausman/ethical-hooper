@@ -147,6 +147,7 @@
   .switch input:checked + .switch-track::before{transform:translateX(16px);}
   .setup-footer{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:6px; padding-top:20px; border-top:1px solid var(--line-soft);}
   .best-score{font-size:12px; color:var(--ink-soft);}
+  .best-note{font-size:12px; color:var(--ink-soft); margin-top:4px; min-height:0;}
   .best-score b{color:var(--ink); font-weight:700;}
   .start-btn{
     font-family:inherit; font-size:13.5px; font-weight:700; letter-spacing:.02em; color:#fff;
@@ -488,6 +489,7 @@
         <div class="results-score">
           <div class="results-num" id="resultsNum"></div>
           <div class="results-label" id="resultsLabel"></div>
+        <div class="best-note" id="resultsBestNote"></div>
         </div>
         <div class="daily-share" id="dailyShare" style="display:none">
           <pre id="dailyShareText"></pre>
@@ -595,7 +597,10 @@
       </div>
 
       <div class="setup-footer">
-        <div id="duelSetupStatus" class="game-sub" style="margin:0; font-size:12px;"></div>
+        <div>
+          <div class="best-score" id="duelBestLabel"></div>
+          <div id="duelSetupStatus" class="game-sub" style="margin:0; font-size:12px;"></div>
+        </div>
         <button class="start-btn" id="startDuelBtn">Start</button>
       </div>
     </div>
@@ -617,6 +622,7 @@
         <div class="results-score">
           <div class="results-num" id="duelResultsNum"></div>
           <div class="results-label" id="duelResultsLabel"></div>
+        <div class="best-note" id="duelResultsBestNote"></div>
         </div>
         <div class="game-sub" id="duelResultsNote" style="margin:0 0 16px; font-size:12px; display:none;"></div>
         <div class="results-table-wrap">
@@ -915,6 +921,28 @@ const SEASON_ABBR = {
   // haven't been resolved yet, so these are relative labels instead.
   neutral: { current: 'Now', prior: '-1', prior2: '-2', prior3: '-3', prior4: '-4', prior5: '-5', prior6: '-6', prior7: '-7', prior8: '-8', prior9: '-9', prior10: '-10', prior11: '-11', prior12: '-12', prior13: '-13', avg: 'Avg' },
 };
+
+// Saved bests. Every localStorage access is wrapped, since it can throw
+// (private mode, blocked storage).
+const BEST_KEYS = { rank: 'ehi-best-rank', streak: 'ehi-best-streak' };
+function getBest(kind) {
+  try {
+    const v = parseFloat(localStorage.getItem(BEST_KEYS[kind]));
+    return isFinite(v) ? v : null;
+  } catch (e) { return null; }
+}
+// Returns true when value beats the saved best (or there was none).
+function saveBest(kind, value) {
+  const prev = getBest(kind);
+  if (prev !== null && value <= prev) return false;
+  try { localStorage.setItem(BEST_KEYS[kind], String(value)); } catch (e) {}
+  return true;
+}
+function refreshBestLabels() {
+  const r = getBest('rank'), st = getBest('streak');
+  document.getElementById('bestScoreLabel').innerHTML = r === null ? '' : `Best: <b>${r.toFixed(1)}</b>`;
+  document.getElementById('duelBestLabel').innerHTML = st === null ? '' : `Best streak: <b>${st}</b>`;
+}
 
 let gameConfig = { league: 'nba', season: 'current', n: 5, confidence: false, universe: 'default', position: 'Guard', team: 'random' };
 let GAME = { round: null };
@@ -1466,6 +1494,18 @@ document.getElementById('submitRoundBtn').addEventListener('click', () => {
   document.getElementById('roundActions').style.display = 'none';
   document.getElementById('resultsPanel').style.display = '';
   renderResults(GAME.round);
+  const note = document.getElementById('resultsBestNote');
+  note.textContent = '';
+  // Daily rounds have their own saved score and do not count toward the regular best.
+  if (!GAME.round.daily) {
+    const prev = getBest('rank');
+    if (saveBest('rank', GAME.round.result.score)) {
+      note.textContent = prev === null ? 'First saved score.' : `New best! Old best was ${prev.toFixed(1)}.`;
+    } else {
+      note.textContent = `Your best: ${prev.toFixed(1)}`;
+    }
+    refreshBestLabels();
+  }
 });
 
 document.getElementById('startGameBtn').addEventListener('click', startRound);
@@ -1944,6 +1984,18 @@ function renderDuelResults() {
     labelEl.textContent = streakLabel(dround.score);
   }
 
+  const bestNote = document.getElementById('duelResultsBestNote');
+  bestNote.textContent = '';
+  if (dround.config.format === 'streak') {
+    const prev = getBest('streak');
+    if (saveBest('streak', dround.score)) {
+      bestNote.textContent = prev === null ? 'First saved streak.' : `New best streak! Old best was ${prev}.`;
+    } else {
+      bestNote.textContent = `Your best streak: ${prev}`;
+    }
+    refreshBestLabels();
+  }
+
   if (dround.foundBest) {
     noteEl.textContent = `${dround.current.player} is the most ethical hooper in this pool, so the round ended there.`;
     noteEl.style.display = '';
@@ -2200,6 +2252,7 @@ document.getElementById('dailyCopyBtn').addEventListener('click', async () => {
   setTimeout(() => { btn.textContent = 'Copy result'; }, 1500);
 });
 refreshDailyCard();
+refreshBestLabels();
 </script>
 <!-- Cloudflare Web Analytics --><script type='module' src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "91bb9936904b454a96711ebc8b5ea6ab"}'></script><!-- End Cloudflare Web Analytics -->
 </body>
