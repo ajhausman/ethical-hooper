@@ -326,6 +326,17 @@
   .pc-table tr.pc-avg td{font-weight:600; border-top:2px solid var(--line);}
   .pc-table tr.pc-click{cursor:pointer;}
   .pc-table tr.pc-click:hover td{background:var(--bg);}
+  .pc-table.cmp th:nth-child(6), .pc-table.cmp td:nth-child(6){text-align:left;}
+  .pc-pair{flex:1; display:flex; align-items:flex-end; gap:1px; height:100%; min-width:0;}
+  .pc-pair .pc-bar{flex:1;}
+  .pc-legend{display:flex; flex-wrap:wrap; gap:4px 16px; font-size:12px; color:var(--ink-soft); margin:0 0 12px;}
+  .pc-legend i{display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px;}
+  .pc-cmp{margin:0 0 14px;}
+  .pc-cmp input{width:100%; box-sizing:border-box; font:inherit; font-size:13px; padding:7px 10px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--ink);}
+  .pc-cmp-list{margin-top:4px;}
+  .pc-cmp-item{display:flex; justify-content:space-between; gap:12px; width:100%; text-align:left; background:none; border:none; border-bottom:1px solid var(--line-soft); padding:7px 4px; font:inherit; font-size:13px; color:var(--ink); cursor:pointer;}
+  .pc-cmp-item:hover, .pc-cmp-item:focus{background:var(--bg);}
+  .pc-cmp-item span:last-child, .pc-cmp-empty{color:var(--ink-faint); font-size:12px;}
 
   /* Daily challenge */
   .daily-card{display:flex; justify-content:space-between; align-items:center; gap:16px; border:1px solid var(--line); border-left:4px solid var(--accent); border-radius:8px; padding:14px 18px; margin:0 0 26px; background:var(--panel); max-width:640px;}
@@ -860,12 +871,17 @@
       <div><div class="pc-name" id="pcName"></div><div class="pc-meta" id="pcMeta"></div></div>
       <button class="pc-close" id="pcClose" aria-label="Close">&times;</button>
     </div>
+    <div class="pc-cmp" id="pcCmpBox">
+      <input id="pcCmpIn" type="search" placeholder="Compare with another player..." aria-label="Compare with another player" autocomplete="off">
+      <div class="pc-cmp-list" id="pcCmpList"></div>
+    </div>
     <div class="pc-bars" id="pcBars"></div>
     <div class="pc-bar-labels" id="pcBarLabels"></div>
-    <p class="pc-note">Season score compares a player to everyone with 15+ minutes a game that season, so it stays the same no matter how you filter the table. Click a season to open it in the table.</p>
+    <div class="pc-legend" id="pcLegend" style="display:none"></div>
+    <p class="pc-note" id="pcNote">Season score compares a player to everyone with 15+ minutes a game that season, so it stays the same no matter how you filter the table. Click a season to open it in the table.</p>
     <div class="pc-table-wrap">
-    <table class="pc-table">
-      <thead><tr><th>Season</th><th>Team</th><th>G</th><th>MPG</th><th>PPG</th><th>FG% of pts</th><th>FTA rate %ile</th><th>Season score</th></tr></thead>
+    <table class="pc-table" id="pcTable">
+      <thead id="pcHead"></thead>
       <tbody id="pcBody"></tbody>
     </table>
     </div>
@@ -983,6 +999,7 @@ let state = { league: 'nba', season: 'current', sortKey: 'score', sortDir: -1, m
 
 // --- Shareable links: view and filters live in the URL hash ---------------
 let hashReady = false;
+let cmpPair = null; // [key1, key2] while a compare view is open; kept in the hash as cmp=
 let currentView = 'play';
 const HASH_SORT_KEYS = ['player','team','teamRankLive','g','mpg','ppg','fgpct','ftpct','foulPctile','score'];
 function writeHash() {
@@ -997,6 +1014,7 @@ function writeHash() {
     if (state.search) h += '&q=' + encodeURIComponent(state.search);
     if (state.team) h += '&team=' + encodeURIComponent(state.team);
     if (state.scoreMode === 'fixed') h += '&fixed=1';
+    if (cmpPair) h += '&cmp=' + cmpPair.map(encodeURIComponent).join(',');
   }
   if (location.hash !== h) history.replaceState(null, '', location.pathname + location.search + h);
 }
@@ -1066,6 +1084,10 @@ function applyHash(hash) {
   }
   if (h.view) setView(h.view);
   hashReady = true;
+  if (h.view === 'rankings' && h.cmp) {
+    const keys = h.cmp.split(',');
+    if (keys.length === 2) openCompare(keys[0], keys[1]); // invalid pairs are ignored
+  }
   if (hash) writeHash();
 }
 
@@ -2559,6 +2581,8 @@ function escapeAttr(str) {
 
 function openPlayerCard(id, name) {
   const lg = state.league;
+  cardKey = id || name;
+  setCompareMode(false);
   const seasons = seasonKeys(lg).filter(k => k !== 'avg');
   const rows = [];
   for (const k of seasons) {
@@ -2597,7 +2621,120 @@ function openPlayerCard(id, name) {
   document.getElementById('pcClose').focus();
 }
 
-function closePlayerCard() { document.getElementById('playerCard').classList.remove('open'); }
+// --- Compare two players (same league) --------------------------------------
+let cardKey = null; // key of the player whose season card is open
+const CMP_COLORS = ['#2a6f97', '#e07a1f'];
+const SINGLE_HEAD = '<tr><th>Season</th><th>Team</th><th>G</th><th>MPG</th><th>PPG</th><th>FG% of pts</th><th>FTA rate %ile</th><th>Season score</th></tr>';
+const PAIR_HEAD = '<th>Team</th><th>PPG</th><th>FG% of pts</th><th>Score</th>';
+// Puts the card in single-player or compare layout.
+function setCompareMode(on) {
+  if (!on) cmpPair = null;
+  document.getElementById('pcTable').classList.toggle('cmp', on);
+  document.getElementById('pcHead').innerHTML = on ? '' : SINGLE_HEAD;
+  document.getElementById('pcCmpBox').style.display = on ? 'none' : '';
+  document.getElementById('pcCmpIn').value = '';
+  document.getElementById('pcCmpList').innerHTML = '';
+  document.getElementById('pcLegend').style.display = on ? '' : 'none';
+  document.getElementById('pcNote').style.display = on ? 'none' : '';
+}
+// Every non-avg season a player appears in, keyed by pkey. Null if the key is unknown.
+function playerSeasons(lg, key) {
+  const rows = {};
+  let name = null;
+  for (const k of seasonKeys(lg)) {
+    if (k === 'avg') continue;
+    const r = DATA[lg][k].find(x => pkey(x) === key);
+    if (r) { rows[k] = r; name = name || r.player; }
+  }
+  if (!name) return null;
+  return { key, name, rows, avg: DATA[lg].avg.find(x => pkey(x) === key) };
+}
+// One entry per player in the league, for name search. Built once per league.
+const PLAYER_INDEX = {};
+function playerIndex(lg) {
+  if (PLAYER_INDEX[lg]) return PLAYER_INDEX[lg];
+  const map = new Map();
+  for (const k of seasonKeys(lg)) {
+    if (k === 'avg') continue;
+    for (const r of DATA[lg][k]) {
+      const key = pkey(r);
+      const e = map.get(key);
+      if (e) e.seasons++;
+      else map.set(key, { key, name: r.player, team: r.team, seasons: 1, plain: plainName(r.player) }); // newest season first
+    }
+  }
+  PLAYER_INDEX[lg] = [...map.values()];
+  return PLAYER_INDEX[lg];
+}
+function openCompare(keyA, keyB) {
+  const lg = state.league;
+  if (!keyA || !keyB || keyA === keyB) return false;
+  const a = playerSeasons(lg, keyA), b = playerSeasons(lg, keyB);
+  if (!a || !b) return false;
+  const oldestFirst = seasonKeys(lg).filter(k => k !== 'avg').reverse();
+  const sides = [{ ...a, color: CMP_COLORS[0] }, { ...b, color: CMP_COLORS[1] }];
+  const shared = oldestFirst.filter(k => a.rows[k] && b.rows[k]).length;
+  setCompareMode(true);
+  document.getElementById('pcName').textContent = `${a.name} vs ${b.name}`;
+  document.getElementById('pcMeta').textContent = `${lg.toUpperCase()} • ${shared} shared season${shared === 1 ? '' : 's'}`;
+
+  // Two bars per season slot, oldest to newest. A missing season leaves a gap.
+  const barFor = (s, k) => {
+    const r = s.rows[k];
+    const title = `${escapeAttr(s.name)}, ${SEASON_LABELS[lg][k]}`;
+    if (!r) return `<div class="pc-bar" style="height:0; min-height:0" title="${title}: not in the index"></div>`;
+    return `<div class="pc-bar" style="height:${Math.max(3, r.score)}%; background:${s.color}" title="${title}: ${r.score.toFixed(1)}"></div>`;
+  };
+  document.getElementById('pcBars').innerHTML = oldestFirst.map(k =>
+    `<div class="pc-pair">${barFor(sides[0], k)}${barFor(sides[1], k)}</div>`).join('');
+  document.getElementById('pcBarLabels').innerHTML = oldestFirst.map(k =>
+    `<span>${SEASON_LABELS[lg][k].slice(-2)}</span>`).join('');
+  document.getElementById('pcLegend').innerHTML = sides.map(s =>
+    `<span><i style="background:${s.color}"></i>${escapeAttr(s.name)}</span>`).join('');
+
+  // Table: one row per season, newest first, then Avg. Missing cells say so.
+  const cells = r => {
+    if (!r) return '<td colspan="4" class="pc-none">Not in the index</td>';
+    const t = tierInfo(r.score);
+    return `<td>${r.team}</td><td>${r.ppg.toFixed(1)}</td><td>${r.fgpct.toFixed(1)}%</td>` +
+      `<td><span class="score-chip" style="background:${t.bg}; color:${t.ink}">${r.score.toFixed(1)}</span></td>`;
+  };
+  const rowHtml = (label, ra, rb, cls) => `<tr class="${cls}"><td>${label}</td>${cells(ra)}${cells(rb)}</tr>`;
+  const body = oldestFirst.slice().reverse()
+    .filter(k => a.rows[k] || b.rows[k])
+    .map(k => rowHtml(SEASON_LABELS[lg][k], a.rows[k], b.rows[k], '')).join('');
+  const avgRow = (a.avg || b.avg) ? rowHtml(SEASON_LABELS[lg].avg, a.avg, b.avg, 'pc-avg') : '';
+  document.getElementById('pcHead').innerHTML =
+    `<tr><th></th><th colspan="4" style="color:${CMP_COLORS[0]}">${escapeAttr(a.name)}</th>` +
+    `<th colspan="4" style="color:${CMP_COLORS[1]}">${escapeAttr(b.name)}</th></tr>` +
+    `<tr><th>Season</th>${PAIR_HEAD}${PAIR_HEAD}</tr>`;
+  document.getElementById('pcBody').innerHTML = body + avgRow;
+  document.getElementById('playerCard').classList.add('open');
+  document.getElementById('pcClose').focus();
+  cmpPair = [keyA, keyB];
+  writeHash();
+  return true;
+}
+function closePlayerCard() {
+  document.getElementById('playerCard').classList.remove('open');
+  if (cmpPair) { cmpPair = null; writeHash(); } // a closed compare view leaves the link
+}
+document.getElementById('pcCmpIn').addEventListener('input', (e) => {
+  const q = plainName(e.target.value.trim());
+  const list = document.getElementById('pcCmpList');
+  if (!q) { list.innerHTML = ''; return; }
+  const hits = playerIndex(state.league)
+    .filter(p => p.key !== cardKey && p.plain.includes(q))
+    .sort((x, y) => y.seasons - x.seasons || x.name.localeCompare(y.name))
+    .slice(0, 8);
+  list.innerHTML = hits.length
+    ? hits.map(p => `<button type="button" class="pc-cmp-item" data-key="${escapeAttr(p.key)}"><span>${escapeAttr(p.name)}</span><span>${escapeAttr(p.team)} • ${p.seasons} season${p.seasons === 1 ? '' : 's'}</span></button>`).join('')
+    : '<div class="pc-cmp-empty">No other player matches that name.</div>';
+});
+document.getElementById('pcCmpList').addEventListener('click', (e) => {
+  const btn = e.target.closest('.pc-cmp-item');
+  if (btn && cardKey) openCompare(cardKey, btn.dataset.key);
+});
 
 document.getElementById('tbody').addEventListener('click', (e) => {
   const btn = e.target.closest('.player-link');
