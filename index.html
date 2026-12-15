@@ -32,6 +32,7 @@
   }
   body.league-nba{ --accent:#C8102E; --accent2:#1D428A; }
   body.league-wnba{ --accent:#FF6B00; --accent2:#0C2340; }
+  body.league-random{ --accent:#5B3E96; --accent2:#2E2A5A; }
   *{box-sizing:border-box;}
   body{
     margin:0; font-family:'Inter',-apple-system,BlinkMacSystemFont,sans-serif;
@@ -55,6 +56,7 @@
   }
   .toggle-btn + .toggle-btn{border-left:1px solid var(--on-toolbar);}
   .toggle-btn.active{background:var(--accent); color:#fff;}
+  .toggle-btn:disabled{opacity:.4; cursor:not-allowed;}
   .field{display:flex; flex-direction:column; gap:6px;}
   .field-label{font-size:11px; color:var(--on-toolbar-faint); letter-spacing:.04em; text-transform:uppercase; display:flex; justify-content:space-between; gap:8px; white-space:nowrap;}
   .field-label b{color:var(--on-toolbar); font-weight:600;}
@@ -564,6 +566,7 @@
           <div class="toggle-group" id="gameLeagueToggle">
             <button class="toggle-btn game-league-btn active" data-league="nba">NBA</button>
             <button class="toggle-btn game-league-btn" data-league="wnba">WNBA</button>
+            <button class="toggle-btn game-league-btn" data-league="random">Random</button>
           </div>
         </div>
       </div>
@@ -683,7 +686,9 @@
           <div class="toggle-group" id="duelLeagueToggle">
             <button class="toggle-btn duel-league-btn active" data-league="nba">NBA</button>
             <button class="toggle-btn duel-league-btn" data-league="wnba">WNBA</button>
+            <button class="toggle-btn duel-league-btn" data-league="random">Random</button>
           </div>
+          <div class="game-sub" id="duelLeagueNote" style="margin:8px 0 0; font-size:12px; display:none;">Anchor mode needs one league. Random is off here.</div>
         </div>
       </div>
 
@@ -1430,7 +1435,7 @@ function populatePositionToggle() {
 function populateGameTeams() {
   const sel = document.getElementById('teamToggle');
   let teams = [];
-  if (gameConfig.season !== 'random') {
+  if (gameConfig.season !== 'random' && gameConfig.league !== 'random') {
     teams = [...new Set(DATA[gameConfig.league][gameConfig.season].flatMap(r => r.team.split('/')))].sort();
     if (!teams.includes(gameConfig.team)) gameConfig.team = teams[0];
   } else {
@@ -1889,7 +1894,7 @@ function clearDuelAnchor() {
 // search before a round has started (Anchor mode can't use a random season
 // anyway, since you need to know who you're picking).
 function duelPreviewPool(config) {
-  if (config.season === 'random') return [];
+  if (config.season === 'random' || config.league === 'random') return [];
   const rawPool = DATA[config.league][config.season];
   return applyUniverse(rawPool, config.league, config.season, { universe: config.universe, position: config.position, team: config.team, n: config.topX });
 }
@@ -1928,7 +1933,7 @@ function populateDuelPositionToggle() {
 function populateDuelTeams() {
   const sel = document.getElementById('duelTeamToggle');
   let teams = [];
-  if (duelConfig.season !== 'random') {
+  if (duelConfig.season !== 'random' && duelConfig.league !== 'random') {
     teams = [...new Set(DATA[duelConfig.league][duelConfig.season].flatMap(r => r.team.split('/')))].sort();
     if (!teams.includes(duelConfig.team)) duelConfig.team = teams[0];
   } else {
@@ -1983,11 +1988,29 @@ document.querySelectorAll('.duel-mode-btn').forEach(btn => {
     btn.classList.add('active');
     duelConfig.mode = btn.dataset.mode;
     document.getElementById('duelAnchorRow').style.display = duelConfig.mode === 'anchor' ? '' : 'none';
+    syncDuelLeagueForMode();
     document.getElementById('duelModeHint').textContent = DUEL_MODE_HINTS[duelConfig.mode];
     populateDuelSeasons();
   });
 });
 document.getElementById('duelModeHint').textContent = DUEL_MODE_HINTS.anchor;
+
+// Anchor mode searches one league's players, so the Random league is switched off
+// while it is on. If Random was picked, it moves to NBA and the change is visible.
+function syncDuelLeagueForMode() {
+  const anchor = duelConfig.mode === 'anchor';
+  document.querySelector('.duel-league-btn[data-league="random"]').disabled = anchor;
+  document.getElementById('duelLeagueNote').style.display = anchor ? '' : 'none';
+  if (anchor && duelConfig.league === 'random') {
+    duelConfig.league = 'nba';
+    document.querySelectorAll('.duel-league-btn').forEach(b => b.classList.toggle('active', b.dataset.league === 'nba'));
+    syncAccent();
+    populateDuelSeasons();
+    if (duelConfig.universe === 'team') populateDuelTeams();
+    clearDuelAnchor();
+  }
+}
+syncDuelLeagueForMode();
 
 document.querySelectorAll('.duel-format-btn').forEach(btn => {
   btn.addEventListener('click', () => {
