@@ -1,0 +1,54 @@
+name: Nightly data refresh
+
+# Every night around 2 am Eastern (07:00 UTC; 3 am during daylight time) this
+# rebuilds data/data.js from Basketball-Reference and, if the numbers changed
+# and pass tools/check_data.py, commits it to main, which updates the live site.
+# Saved pages are cached between runs, so most nights only the seasons still
+# being played are downloaded again.
+on:
+  schedule:
+    - cron: '0 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests beautifulsoup4 lxml
+      - uses: actions/cache@v4
+        with:
+          path: html_cache
+          key: bbref-pages-${{ github.run_id }}
+          restore-keys: bbref-pages-
+      - name: Rebuild data
+        run: |
+          set -o pipefail
+          cp data/data.js /tmp/old_data.js
+          python tools/build_data.py --cache html_cache --out out 2>&1 | tee /tmp/build_log.txt
+      - name: Safety check
+        run: python tools/check_data.py /tmp/old_data.js data/data.js
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- data/data.js; then
+            echo "No changes in the data."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/data.js
+          git commit -m "Nightly data refresh $(TZ=America/New_York date +%Y-%m-%d)"
+          git push origin HEAD:main
