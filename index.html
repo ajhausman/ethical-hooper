@@ -2045,7 +2045,15 @@ function duelScoreMap(pool, league, season) {
 
 function generateDuelRound(config) {
   const { league, season, pool: rawPool } = resolveGamePool(config);
-  const pool = applyUniverse(rawPool, league, season, { universe: config.universe, position: config.position, team: config.team, n: config.topX });
+  let uni = { universe: config.universe, position: config.position, team: config.team, n: config.topX };
+  // The anchor was picked from a preview of the pool. A "random" position or team would
+  // be rolled again here and could drop the anchor, so pin it to the anchor's own.
+  if (config.mode === 'anchor' && config.anchorPlayer) {
+    const a = rawPool.find(p => p.player === config.anchorPlayer);
+    if (a && uni.universe === 'position' && uni.position === 'random' && PLAYER_POS[league][a.player]) uni.position = PLAYER_POS[league][a.player];
+    if (a && uni.universe === 'team' && uni.team === 'random') uni.team = a.team.split('/')[0];
+  }
+  const pool = applyUniverse(rawPool, league, season, uni);
   const scoreMap = duelScoreMap(pool, league, season);
   // The single highest-scoring player in this round's pool -- once Duels mode
   // confirms this player is the survivor, there's no more suspense left (they
