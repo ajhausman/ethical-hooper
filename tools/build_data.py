@@ -13,7 +13,10 @@ What it does
        score      = percentile of composite within the season pool
      Season pool = every player averaging 15+ minutes. The page itself drops
      player-seasons under 10 games (NBA) or 5 (WNBA) when it loads.
-  4. Writes out/data.js (the same consts, including IN_PROGRESS, the season keys
+  4. Players are linked across seasons by their Basketball-Reference id, never by
+     name (two players can share a name). Every row has an `id`; PLAYER_POS is
+     keyed by id and ALL_STARS_RAW holds lists of ids.
+  5. Writes out/data.js (the same consts, including IN_PROGRESS, the season keys
      still being played, which the page skips in the daily challenge) and the page's data file,
      data/data.js by default (see --data-file). index.html loads that file.
 
@@ -210,7 +213,7 @@ def score_pool(rows):
     return pool
 
 def page_row(r):
-    return {'player': r['player'], 'team': r['team'], 'g': int(r['g']),
+    return {'id': r['id'], 'player': r['player'], 'team': r['team'], 'g': int(r['g']),
             'mpg': round(r['mpg'], 1), 'ppg': round(r['ppg'], 1),
             'ftpct': round(r['ftpct'], 1), 'fgpct': round(r['fgpct'], 1),
             'foulPctile': r['foulPctile'], 'score': r['score'],
@@ -251,7 +254,7 @@ def build(args):
             if k not in keys:
                 sys.exit(f'--in-progress {league}:{k} is outside the {n_seasons} {league} seasons')
         data[league], labels[league], pos_map[league], all_stars[league] = {}, {}, {}, {}
-        pools = []
+        pools, all_rows = [], []
         years = [cur - i for i in range(n_seasons)]
         for key, year in zip(keys, years):
             rows = parse_season(fetch(league, year, args.cache, args.offline, cur))
@@ -261,29 +264,33 @@ def build(args):
                                 **{k: int(r[k]) for k in ('g', 'mp', 'fg', 'fga', 'ft', 'fta', 'pts')}})
             pool = score_pool(rows)
             pools.append(pool)
+            all_rows.append(rows)
             data[league][key] = [page_row(r) for r in pool]
             labels[league][key] = season_label(league, year)
-            stars = sorted({r['player'] for r in pool if re.search(r'(^|,)\s*AS\b', r['awards'])})
+            stars = sorted({r['id'] for r in pool if re.search(r'(^|,)\s*AS\b', r['awards'])})
             if stars:
                 all_stars[league][key] = stars
             print(f'{league} {labels[league][key]}: {len(rows)} players, {len(pool)} in pool, {len(stars)} All-Stars')
-        # positions: one label per player, most recent season wins
+        # positions: one label per player id, most recent season wins
         for pool in reversed(pools):
             for r in pool:
                 b = position_bucket(r['pos'])
                 if b:
-                    pos_map[league][r['player']] = b
+                    pos_map[league][r['id']] = b
         if not all_stars[league] and os.path.exists(args.data_file):
             # Basketball-Reference's WNBA pages have no Awards column, so keep the
             # All-Star lists already in the data file for this league.
             all_stars[league] = existing_all_stars(args.data_file).get(league, {})
             if 'avg' in all_stars[league]:
                 del all_stars[league]['avg']
-            # Respell kept names to match this build's spelling of each season's pool.
-            for key, pool in zip(keys, pools):
-                spelled = {fold(r['player']): r['player'] for r in pool}
+            # Older data files list names, newer ones list ids. Entries that are already
+            # known ids pass through; names are matched (accents and punctuation ignored)
+            # against that season's pool, then against every player on that season's page.
+            known_ids = {r['id'] for rows in all_rows for r in rows}
+            for key, pool, rows in zip(keys, pools, all_rows):
                 if key in all_stars[league]:
-                    all_stars[league][key] = sorted({spelled.get(fold(n), n) for n in all_stars[league][key]})
+                    all_stars[league][key] = sorted(entries_to_ids(
+                        all_stars[league][key], known_ids, pool, rows, f'{league} {key}'))
             print(f'{league}: no All-Stars on the stats pages, kept {len(all_stars[league])} seasons from {args.data_file}')
         avg = build_avg(pools)
         data[league]['avg'] = [page_row(r) for r in avg]
@@ -317,6 +324,24 @@ def build(args):
         f.write(text)
     print(f'wrote {args.data_file}')
     return data
+
+def entries_to_ids(entries, known_ids, pool, rows, where):
+    """Turns a kept All-Star list (ids, or names from an older file) into ids."""
+    out = set()
+    for e in entries:
+        if e in known_ids:
+            out.add(e)
+            continue
+        found = set()
+        for source in (pool, rows):  # the season's pool first, then the whole page
+            found = {r['id'] for r in source if fold(r['player']) == fold(e)}
+            if found:
+                break
+        if len(found) == 1:
+            out |= found
+        else:
+            print(f'  warning: {where}: kept All-Star {e!r} matched {len(found)} players, dropped')
+    return out
 
 def fold(name):
     """Name with accents and punctuation removed, for matching lists made with

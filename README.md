@@ -34,6 +34,14 @@ More details:
 
 All stats come from [Basketball-Reference](https://www.basketball-reference.com/). The script reads each season's totals page and keeps games, minutes, field goals, free throws and points.
 
+Players are linked across seasons by their Basketball-Reference id, not by name, because two players can share a name. In `data/data.js`:
+
+- every row in `RAW_DATA` has an `id` (for example `jamesle01`) next to the `player` name, which is what the page shows
+- `PLAYER_POS` maps player id to Guard, Forward or Center
+- `ALL_STARS_RAW` lists player ids for each season
+
+The page still loads an older data file that has no ids. It falls back to matching by name until the data is rebuilt.
+
 ## How to rebuild the data
 
 The script is `tools/build_data.py`. It needs Python 3 plus `requests`, `beautifulsoup4` and `lxml`.
@@ -60,7 +68,7 @@ Notes:
 - Basketball-Reference allows about 20 requests a minute. The script waits 3.5 seconds between pages and saves every page in the cache folder.
 - Re-runs reuse the cache. The current season is always fetched fresh.
 - By default the script overwrites `data/data.js`, the file the page loads. Use `--data-file` to write a copy instead.
-- WNBA All-Stars are not on Basketball-Reference's WNBA pages, so the script keeps the ones already in the data file it writes to. Seed a copy from `data/data.js` before using `--data-file`.
+- WNBA All-Stars are not on Basketball-Reference's WNBA pages, so the script keeps the ones already in the data file it writes to. Entries that are still names (from an older file) are matched to player ids by name, ignoring accents and punctuation. Seed a copy from `data/data.js` before using `--data-file`.
 
 ### The GitHub Action
 
