@@ -928,9 +928,12 @@ function applyHash(hash) {
       state.league = h.lg;
       document.body.className = 'league-' + state.league;
       document.querySelectorAll('.league-btn').forEach(b => b.classList.toggle('active', b.dataset.league === state.league));
-      const sg = SUGGESTED[state.league];
-      state.mpg = sg.mpg; state.ppg = sg.ppg;
     }
+    // A link only lists what differs from the defaults, so start from the defaults
+    // (this also matters when a link is opened in a tab that already has filters set).
+    state.mpg = SUGGESTED[state.league].mpg; state.ppg = SUGGESTED[state.league].ppg;
+    state.search = ''; document.getElementById('searchBox').value = '';
+    state.sortKey = 'score'; state.sortDir = -1;
     const season = SEASON_KEYS.includes(h.s) ? h.s : (h.lg ? 'current' : state.season);
     state.season = season;
     populateSeasons();
