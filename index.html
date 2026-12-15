@@ -923,14 +923,18 @@ function intInRange(v, lo, hi) {
 function applyHash(hash) {
   const h = parseHash(hash);
   hashReady = false;
+  closePlayerCard(); // an open card belongs to the old league and season
   if (h.view === 'rankings') {
     if (h.lg === 'nba' || h.lg === 'wnba') {
       state.league = h.lg;
       document.body.className = 'league-' + state.league;
       document.querySelectorAll('.league-btn').forEach(b => b.classList.toggle('active', b.dataset.league === state.league));
-      const sg = SUGGESTED[state.league];
-      state.mpg = sg.mpg; state.ppg = sg.ppg;
     }
+    // A link only lists what differs from the defaults, so start from the defaults
+    // (this also matters when a link is opened in a tab that already has filters set).
+    state.mpg = SUGGESTED[state.league].mpg; state.ppg = SUGGESTED[state.league].ppg;
+    state.search = ''; document.getElementById('searchBox').value = '';
+    state.sortKey = 'score'; state.sortDir = -1;
     const season = SEASON_KEYS.includes(h.s) ? h.s : (h.lg ? 'current' : state.season);
     state.season = season;
     populateSeasons();
@@ -1222,11 +1226,11 @@ function getBest(kind) {
     return isFinite(v) ? v : null;
   } catch (e) { return null; }
 }
-// Returns true when value beats the saved best (or there was none).
+// Returns true when value beats the saved best (or there was none) and was stored.
 function saveBest(kind, value) {
   const prev = getBest(kind);
   if (prev !== null && value <= prev) return false;
-  try { localStorage.setItem(BEST_KEYS[kind], String(value)); } catch (e) {}
+  try { localStorage.setItem(BEST_KEYS[kind], String(value)); } catch (e) { return false; }
   return true;
 }
 function refreshBestLabels() {
@@ -1308,6 +1312,14 @@ function applyUniverse(pool, league, season, config) {
 // (by score, descending) for scoring later.
 function generateRound(config) {
   const { league, season, pool: rawPool } = resolveGamePool(config);
+  // Settle "random" position/team now and carry the choice in the round, so grading
+  // and the results screen rebuild the very same pool instead of rolling a new one.
+  if (config.universe === 'position' && config.position === 'random') {
+    config = { ...config, position: pickRandom(['Guard', 'Forward', 'Center']) };
+  } else if (config.universe === 'team') {
+    const teams = [...new Set(rawPool.map(p => p.team.split('/')[0]))];
+    if (config.team === 'random' || !teams.includes(config.team)) config = { ...config, team: pickRandom(teams) };
+  }
   const pool = applyUniverse(rawPool, league, season, config);
   const n = Math.max(1, Math.min(config.n, pool.length));
   let picked;
@@ -1808,7 +1820,7 @@ document.getElementById('submitRoundBtn').addEventListener('click', () => {
     if (saveBest('rank', GAME.round.result.score)) {
       note.textContent = prev === null ? 'First saved score.' : `New best! Old best was ${prev.toFixed(1)}.`;
     } else {
-      note.textContent = `Your best: ${prev.toFixed(1)}`;
+      note.textContent = prev === null ? '' : `Your best: ${prev.toFixed(1)}`;
     }
     refreshBestLabels();
   }
@@ -1898,6 +1910,7 @@ document.querySelectorAll('.duel-league-btn').forEach(btn => {
     document.querySelectorAll('.duel-league-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     duelConfig.league = btn.dataset.league;
+    syncAccent();
     populateDuelSeasons();
     if (duelConfig.universe === 'team') populateDuelTeams();
     clearDuelAnchor();
@@ -2033,7 +2046,15 @@ function duelScoreMap(pool, league, season) {
 
 function generateDuelRound(config) {
   const { league, season, pool: rawPool } = resolveGamePool(config);
-  const pool = applyUniverse(rawPool, league, season, { universe: config.universe, position: config.position, team: config.team, n: config.topX });
+  let uni = { universe: config.universe, position: config.position, team: config.team, n: config.topX };
+  // The anchor was picked from a preview of the pool. A "random" position or team would
+  // be rolled again here and could drop the anchor, so pin it to the anchor's own.
+  if (config.mode === 'anchor' && config.anchorPlayer) {
+    const a = rawPool.find(p => p.player === config.anchorPlayer);
+    if (a && uni.universe === 'position' && uni.position === 'random' && PLAYER_POS[league][a.player]) uni.position = PLAYER_POS[league][a.player];
+    if (a && uni.universe === 'team' && uni.team === 'random') uni.team = a.team.split('/')[0];
+  }
+  const pool = applyUniverse(rawPool, league, season, uni);
   const scoreMap = duelScoreMap(pool, league, season);
   // The single highest-scoring player in this round's pool -- once Duels mode
   // confirms this player is the survivor, there's no more suspense left (they
@@ -2297,7 +2318,7 @@ function renderDuelResults() {
     if (saveBest('streak', dround.score)) {
       bestNote.textContent = prev === null ? 'First saved streak.' : `New best streak! Old best was ${prev}.`;
     } else {
-      bestNote.textContent = `Your best streak: ${prev}`;
+      bestNote.textContent = prev === null ? '' : `Your best streak: ${prev}`;
     }
     refreshBestLabels();
   }
@@ -2342,6 +2363,9 @@ document.addEventListener('keydown', (e) => {
   const roundVisible = document.getElementById('duelRound').style.display !== 'none';
   const playStateVisible = document.getElementById('duelPlayState').style.display !== 'none';
   if (!roundVisible || !playStateVisible) return;
+  // Also stay out of the way when the duel is hidden by the Rankings tab or the other
+  // Play tab (the round keeps its display value there), or the keys would act unseen.
+  if (document.getElementById('duelRound').offsetParent === null) return;
 
   const key = e.key.toLowerCase();
   if (!DUEL.resolved) {
@@ -2357,8 +2381,18 @@ document.addEventListener('keydown', (e) => {
 
 // --- View tabs (Rankings <-> Play) --------------------------------------
 
+// The accent color follows whichever league the visible screen is showing.
+function syncAccent() {
+  let lg = state.league;
+  if (currentView === 'play') {
+    const duel = document.querySelector('.play-mode-tab.active')?.dataset.mode === 'duel';
+    lg = duel ? duelConfig.league : gameConfig.league;
+  }
+  document.body.className = 'league-' + lg;
+}
 function setView(view) {
   currentView = view;
+  syncAccent();
   document.querySelectorAll('.view-tab').forEach(b => b.classList.toggle('active', b.dataset.view === view));
   document.getElementById('rankingsBody').style.display = view === 'rankings' ? '' : 'none';
   document.querySelector('.toolbar-band').style.display = view === 'rankings' ? '' : 'none';
@@ -2378,6 +2412,7 @@ document.querySelectorAll('.play-mode-tab').forEach(btn => {
     const mode = btn.dataset.mode;
     document.getElementById('rankGameContainer').style.display = mode === 'rank' ? '' : 'none';
     document.getElementById('duelGameContainer').style.display = mode === 'duel' ? '' : 'none';
+    syncAccent();
   });
 });
 
