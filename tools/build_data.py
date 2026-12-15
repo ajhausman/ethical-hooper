@@ -25,7 +25,7 @@ Basketball-Reference allows about 20 requests a minute, so fetching waits
 3.5 seconds between pages and saves every page to --cache. Re-runs reuse the
 cache, except for the current season, which is always fetched fresh.
 """
-import argparse, csv, json, os, re, sys, time
+import argparse, csv, json, os, re, sys, time, unicodedata
 from collections import defaultdict
 from bs4 import BeautifulSoup, Comment
 
@@ -64,9 +64,12 @@ def fetch(league, year, cache, offline, current_year):
     resp = requests.get(url, headers={'User-Agent': 'ethical-hooper-data-build (personal project)'}, timeout=30)
     resp.raise_for_status()
     os.makedirs(cache, exist_ok=True)
-    open(path, 'w', encoding='utf-8').write(resp.text)
+    # Basketball-Reference sends no charset header, so requests would guess Latin-1
+    # and mangle accented names. The pages are UTF-8.
+    text = resp.content.decode('utf-8', 'replace')
+    open(path, 'w', encoding='utf-8').write(text)
     time.sleep(3.5)
-    return resp.text
+    return text
 
 
 # ---------- parsing ----------
@@ -106,7 +109,10 @@ def parse_season(html):
         ptd = cell(tr, 'player')
         if ptd is None or not ptd.get_text(strip=True):
             continue
-        name = ptd.get_text(strip=True).rstrip('*')
+        # Use the link text: on WNBA pages the name cell's get_text() also picks up
+        # the stat cells after it.
+        name = (ptd.a.get_text(strip=True) if ptd.a else
+                ''.join(ptd.find_all(string=True, recursive=False)).strip()).rstrip('*')
         pid = ptd.get('data-append-csv') or (ptd.a['href'].split('/')[-1].split('.')[0] if ptd.a else name)
         team = cell(tr, 'team').get_text(strip=True) if cell(tr, 'team') is not None else ''
         stats = {k: num(tr, k) for k in ('g', 'mp', 'fg', 'fga', 'ft', 'fta', 'pts')}
@@ -242,6 +248,11 @@ def build(args):
             all_stars[league] = existing_all_stars(args.data_file).get(league, {})
             if 'avg' in all_stars[league]:
                 del all_stars[league]['avg']
+            # Respell kept names to match this build's spelling of each season's pool.
+            for key, pool in zip(SEASON_KEYS, pools):
+                spelled = {fold(r['player']): r['player'] for r in pool}
+                if key in all_stars[league]:
+                    all_stars[league][key] = sorted({spelled.get(fold(n), n) for n in all_stars[league][key]})
             print(f'{league}: no All-Stars on the stats pages, kept {len(all_stars[league])} seasons from {args.data_file}')
         avg = build_avg(pools)
         data[league]['avg'] = [page_row(r) for r in avg]
@@ -274,6 +285,12 @@ def build(args):
         f.write(text)
     print(f'wrote {args.data_file}')
     return data
+
+def fold(name):
+    """Name with accents and punctuation removed, for matching lists made with
+    different spellings (the old page stored some names without accents)."""
+    plain = unicodedata.normalize('NFKD', name).encode('ascii', 'ignore').decode()
+    return re.sub(r'[^a-z]', '', plain.lower())
 
 def existing_all_stars(path):
     text = open(path, encoding='utf-8').read()
