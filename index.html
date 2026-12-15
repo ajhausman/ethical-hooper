@@ -59,6 +59,11 @@
   .table-scroll{max-height:72vh; overflow-y:auto; border-top:2px solid var(--ink);}
   table{width:100%; border-collapse:collapse; table-layout:fixed;}
   col.c-rank{width:5%;} col.c-player{width:23%;} col.c-team{width:9%;}
+  col.c-trank{width:8%;}
+  .is-hidden{display:none;}
+  table.has-trank col.c-player{width:19%;} table.has-trank col.c-team{width:8%;} table.has-trank col.c-trank{width:8%;}
+  table.has-trank col.c-g{width:6%;} table.has-trank col.c-mpg{width:7%;} table.has-trank col.c-ppg{width:7%;}
+  table.has-trank col.c-fg, table.has-trank col.c-ft, table.has-trank col.c-fta{width:10%;} table.has-trank col.c-score{width:9%;}
   col.c-g{width:7%;} col.c-mpg{width:8%;} col.c-ppg{width:8%;}
   col.c-fg{width:11%;} col.c-ft{width:11%;} col.c-fta{width:11%;} col.c-score{width:7%;}
   thead th.wrap-header{white-space:normal; line-height:1.2;}
@@ -78,6 +83,7 @@
   tbody td:nth-child(1), tbody td:nth-child(2), tbody td:nth-child(3){text-align:left;}
   tbody tr:hover{background:#f2efe7;}
   .rank{color:var(--ink-faint);}
+  .team-rank{font-weight:600;}
   .player{font-weight:500;}
   .team{color:var(--ink-soft); font-size:11.5px;}
   .score-cell{text-align:right;}
@@ -354,7 +360,7 @@
   <div class="table-scroll">
   <table>
     <colgroup>
-      <col class="c-rank"><col class="c-player"><col class="c-team"><col class="c-g">
+      <col class="c-rank"><col class="c-player"><col class="c-team"><col class="c-trank col-trank is-hidden"><col class="c-g">
       <col class="c-mpg"><col class="c-ppg"><col class="c-fg"><col class="c-ft"><col class="c-fta"><col class="c-score">
     </colgroup>
     <thead>
@@ -362,6 +368,7 @@
         <th data-key="rank">#</th>
         <th data-key="player">Player</th>
         <th data-key="team">Team</th>
+        <th data-key="teamRankLive" class="col-trank is-hidden wrap-header" tabindex="0" data-tip="Rank on this team among the players shown. 1 is the most ethical.">Team rank</th>
         <th data-key="g" tabindex="0" data-tip="Games played in the season.">G</th>
         <th data-key="mpg" tabindex="0" data-tip="Minutes per game.">MPG</th>
         <th data-key="ppg" tabindex="0" data-tip="Points per game.">PPG</th>
@@ -706,7 +713,7 @@ let state = { league: 'nba', season: 'current', sortKey: 'score', sortDir: -1, m
 // --- Shareable links: view and filters live in the URL hash ---------------
 let hashReady = false;
 let currentView = 'play';
-const HASH_SORT_KEYS = ['player','team','g','mpg','ppg','fgpct','ftpct','foulPctile','score'];
+const HASH_SORT_KEYS = ['player','team','teamRankLive','g','mpg','ppg','fgpct','ftpct','foulPctile','score'];
 function writeHash() {
   if (!hashReady) return;
   let h;
@@ -858,6 +865,20 @@ function render() {
     (state.search === '' || r.player.toLowerCase().includes(state.search)) &&
     (state.team === '' || r.team.split('/').includes(state.team)));
 
+  // Team rank only makes sense with one team picked. Compute it live from the shown rows
+  // (best score = 1, ties share a rank), not from the stored teamRank field.
+  const showTeamRank = state.team !== '';
+  document.querySelectorAll('.col-trank').forEach(el => el.classList.toggle('is-hidden', !showTeamRank));
+  document.querySelector('.table-scroll table').classList.toggle('has-trank', showTeamRank);
+  if (!showTeamRank && state.sortKey === 'teamRankLive') {
+    state.sortKey = 'score'; state.sortDir = -1;
+    updateHeaderArrows();
+  }
+  if (showTeamRank) {
+    const byScore = rows.map(r => r.score).sort((a, b) => b - a);
+    rows = rows.map(r => ({ ...r, teamRankLive: byScore.indexOf(r.score) + 1 }));
+  }
+
   rows = rows.slice().sort((a,b) => {
     let av = a[state.sortKey], bv = b[state.sortKey];
     if (typeof av === 'string') { av = av.toLowerCase(); bv = bv.toLowerCase(); return av < bv ? -1*state.sortDir : av > bv ? 1*state.sortDir : 0; }
@@ -868,7 +889,7 @@ function render() {
 
   const tbody = document.getElementById('tbody');
   if (rows.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="10" class="empty">No players match these filters</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="${showTeamRank ? 11 : 10}" class="empty">No players match these filters</td></tr>`;
     return;
   }
 
@@ -893,6 +914,7 @@ function render() {
       <td class="rank">${i+1}</td>
       <td class="player"><button class="player-link" data-player="${escapeAttr(r.player)}">${r.player}</button></td>
       <td class="team">${r.team}</td>
+      ${showTeamRank ? `<td class="team-rank">${r.teamRankLive}</td>` : ''}
       <td>${r.g}</td>
       <td>${r.mpg.toFixed(1)}</td>
       <td>${r.ppg.toFixed(1)}</td>
@@ -977,7 +999,7 @@ document.querySelectorAll('thead th').forEach(th => {
     const key = th.dataset.key;
     if (key === 'rank') return;
     if (state.sortKey === key) { state.sortDir *= -1; }
-    else { state.sortKey = key; state.sortDir = key === 'player' || key === 'team' ? 1 : -1; }
+    else { state.sortKey = key; state.sortDir = key === 'player' || key === 'team' || key === 'teamRankLive' ? 1 : -1; }
     updateHeaderArrows();
     render();
   });
