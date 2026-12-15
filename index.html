@@ -4,13 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ethical Hooper Index</title>
-<meta name="description" content="NBA and WNBA players ranked by how they score: field goals, not free throws. Includes two games.">
+<meta name="description" content="NBA and WNBA players ranked by how they score: field goals, not free throws. Includes interactive game modes.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23C8102E'/><circle cx='16' cy='16' r='9' fill='none' stroke='%23FF6B00' stroke-width='3'/><path d='M7 16h18M16 7v18' stroke='%23FF6B00' stroke-width='2'/></svg>">
 <link rel="canonical" href="https://ajhausman.github.io/ethical-hooper/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Ethical Hooper Index">
 <meta property="og:title" content="Ethical Hooper Index">
-<meta property="og:description" content="NBA and WNBA players ranked by how they score: field goals, not free throws. Includes two games.">
+<meta property="og:description" content="NBA and WNBA players ranked by how they score: field goals, not free throws. Includes interactive game modes.">
 <meta property="og:url" content="https://ajhausman.github.io/ethical-hooper/">
 <meta property="og:image" content="https://ajhausman.github.io/ethical-hooper/og-image.png">
 <meta property="og:image:width" content="1200">
@@ -18,7 +18,7 @@
 <meta property="og:image:alt" content="Ethical Hooper Index title card with three sample score chips">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Ethical Hooper Index">
-<meta name="twitter:description" content="NBA and WNBA players ranked by how they score: field goals, not free throws. Includes two games.">
+<meta name="twitter:description" content="NBA and WNBA players ranked by how they score: field goals, not free throws. Includes interactive game modes.">
 <meta name="twitter:image" content="https://ajhausman.github.io/ethical-hooper/og-image.png">
 <style>
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -553,7 +553,7 @@
         <div>
           <div class="daily-kicker" id="dailyKicker">Daily challenge</div>
           <div class="daily-title">Today's 5: the same players for everyone</div>
-          <div class="daily-sub" id="dailyStatus">New players every day at midnight UTC.</div>
+          <div class="daily-sub" id="dailyStatus">New players every day at midnight ET.</div>
         </div>
         <button class="start-btn" id="dailyBtn">Play today's</button>
       </div>
@@ -2468,10 +2468,11 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePlaye
    change that day's players, so only refresh data between days.
    ============================================================ */
 const DAILY_START = Date.UTC(2026, 11, 15); // Daily #1
+// The daily challenge turns over at midnight Eastern time (New York), for everyone.
 function dailyInfo() {
-  const now = new Date();
-  const date = now.toISOString().slice(0, 10);
-  const num = Math.floor((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) - DAILY_START) / 86400000) + 1;
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const [y, m, d] = date.split('-').map(Number);
+  const num = Math.round((Date.UTC(y, m - 1, d) - DAILY_START) / 86400000) + 1;
   return { date, num };
 }
 function seededRng(text) {
@@ -2497,7 +2498,10 @@ function buildDailyRound() {
   RNG = seededRng('ethical-hooper-' + date);
   try {
     const league = pickRandom(['nba', 'wnba']);
-    const season = pickRandom(SEASON_KEYS.filter(k => k !== 'avg'));
+    // Only finished seasons: a season still being played changes with every data
+    // refresh, which would change the day's players partway through the day.
+    const inProgress = (typeof IN_PROGRESS !== 'undefined' && IN_PROGRESS[league]) || [];
+    const season = pickRandom(SEASON_KEYS.filter(k => k !== 'avg' && !inProgress.includes(k)));
     const round = generateRound({ league, season, n: 5, confidence: false, universe: 'default', position: 'Guard', team: 'random' });
     round.daily = { date, num };
     return round;
@@ -2511,7 +2515,7 @@ function refreshDailyCard() {
   const saved = dailyStore(date);
   document.getElementById('dailyStatus').textContent = saved
     ? `You scored ${saved.score.toFixed(1)} today. New players tomorrow.`
-    : 'New players every day at midnight UTC.';
+    : 'New players every day at midnight ET.';
   document.getElementById('dailyBtn').textContent = saved ? "Replay today's" : "Play today's";
 }
 function startDailyRound() {

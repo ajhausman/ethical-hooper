@@ -25,7 +25,7 @@ More details:
 
 ## The two games
 
-**Rank the Hoopers.** You get a few players. Put them in order, from most to least ethical. Grading looks at how far off you are, not just whether the order is right. You can add confidence stars to a pick. The daily challenge uses the same 5 players for everyone each UTC day.
+**Rank the Hoopers.** You get a few players. Put them in order, from most to least ethical. Grading looks at how far off you are, not just whether the order is right. You can add confidence stars to a pick. The daily challenge uses the same 5 players for everyone each day (midnight Eastern).
 
 **1v1 Showdown.** Pick which of two players is more ethical. There are three ways to play: anchor, duels, and random. You can play a fixed number of rounds or play sudden death.
 
