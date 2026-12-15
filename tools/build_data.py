@@ -47,6 +47,8 @@ def parse_in_progress(items):
     """['nba:current', ...] -> {'nba': ['current'], 'wnba': []}"""
     out = {'nba': [], 'wnba': []}
     for item in items:
+        if item == 'none':  # lets a rebuild say that every season is finished
+            continue
         lg, _, key = item.partition(':')
         if lg not in out or not key:
             sys.exit(f'bad --in-progress value {item!r} (use league:key, e.g. nba:current)')
@@ -337,7 +339,7 @@ if __name__ == '__main__':
     ap.add_argument('--nba-seasons', type=int, default=DEFAULT_SEASONS['nba'], help='how many NBA seasons to track')
     ap.add_argument('--wnba-seasons', type=int, default=DEFAULT_SEASONS['wnba'], help='how many WNBA seasons to track')
     ap.add_argument('--in-progress', action='append', default=None, metavar='LEAGUE:KEY',
-                    help='a season still being played, e.g. nba:current (repeatable; default nba:current)')
+                    help='a season still being played, e.g. nba:current (repeatable; default nba:current; use "none" when every season is finished)')
     ap.add_argument('--cache', default='html_cache')
     ap.add_argument('--out', default='out')
     ap.add_argument('--offline', action='store_true')

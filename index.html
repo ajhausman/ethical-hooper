@@ -507,7 +507,7 @@
   </div>
 
   <div id="rankingsBody" style="display:none">
-  <div class="subtitle">Score = 80% field-goal share of points + 20% for drawing fewer fouls (a lower FTA/FGA rate scores higher), then converted to a percentile against the players currently shown below, so narrowing the filters to a more competitive group changes everyone's score (it's relative to who's on screen, not a fixed number). "FTA rate %ile" is the plain percentile of a player's FTA/FGA rate within that season's pool: higher values mean they draw fouls more often per shot than more of the field. Color runs on the score's percentile. "Avg" combines all 14 seasons per player, weighted by games played in each season (not a simple average across years), and its suggested games filter is about four full seasons. Seasons with fewer than 10 games (NBA) or 5 games (WNBA) are left out. Data: <a href="https://www.basketball-reference.com/" target="_blank" rel="noopener">Basketball-Reference</a>.</div>
+  <div class="subtitle">Score = 80% field-goal share of points + 20% for drawing fewer fouls (a lower FTA/FGA rate scores higher), then converted to a percentile against the players currently shown below, so narrowing the filters to a more competitive group changes everyone's score (it's relative to who's on screen, not a fixed number). "FTA rate %ile" is the plain percentile of a player's FTA/FGA rate within that season's pool: higher values mean they draw fouls more often per shot than more of the field. Color runs on the score's percentile. "Avg" combines every tracked season per player (15 NBA, 14 WNBA), weighted by games played in each season (not a simple average across years), and its suggested games filter is about four full seasons. Seasons with fewer than 10 games (NBA) or 5 games (WNBA) are left out. Data: <a href="https://www.basketball-reference.com/" target="_blank" rel="noopener">Basketball-Reference</a>.</div>
 
   <div class="count" id="countLabel"></div>
   <div class="pool-note" id="poolNote"></div>
@@ -825,7 +825,29 @@
 <script src="data/data.js"></script>
 <script>
 const INITIAL_HASH = location.hash;
-const SEASON_KEYS = ['current','prior','prior2','prior3','prior4','prior5','prior6','prior7','prior8','prior9','prior10','prior11','prior12','prior13','avg'];
+// Season keys for a league, in data order: current, prior, prior2, ..., avg. The NBA
+// and WNBA track different numbers of seasons, so keys come from the data file's labels.
+// 'random' (a game's league choice before it is resolved) gets the keys both leagues share.
+function seasonKeys(lg) {
+  if (lg === 'random') {
+    const w = Object.keys(SEASON_LABELS.wnba);
+    return Object.keys(SEASON_LABELS.nba).filter(k => w.includes(k));
+  }
+  return Object.keys(SEASON_LABELS[lg]);
+}
+// Season keys (no 'avg') still being played, per league. Optional in the data file.
+function isInProgress(lg, key) {
+  return typeof IN_PROGRESS !== 'undefined' && !!IN_PROGRESS[lg] && IN_PROGRESS[lg].includes(key);
+}
+// Label for buttons and selects: adds a marker for a season still being played.
+function seasonText(lg, key) {
+  const l = lg === 'random' ? NEUTRAL_LABELS[key] : SEASON_LABELS[lg][key];
+  return isInProgress(lg, key) ? l + ' (in progress)' : l;
+}
+// Used when a game's league is 'random': a specific year would be misleading since the
+// league is not resolved yet, so these are relative labels instead.
+const NEUTRAL_LABELS = { current: 'Now', avg: 'Avg' };
+for (let i = 1; i <= 30; i++) NEUTRAL_LABELS[i === 1 ? 'prior' : 'prior' + i] = '-' + i;
 // Minimum games for a player-season to appear anywhere on the site. Tiny samples
 // (1-9 games) otherwise land at the very top of the full pool on a handful of shots.
 // Dropping rows is safe: every displayed score is re-percentiled against the rows
@@ -837,21 +859,21 @@ const POOL_MIN_MPG = 15;
 const DATA = {};
 for (const lg of ['nba','wnba']) {
   DATA[lg] = {};
-  for (const sea of SEASON_KEYS) {
+  for (const sea of seasonKeys(lg)) {
     DATA[lg][sea] = RAW_DATA[lg][sea].filter(r => r.g >= MIN_GAMES[lg]);
   }
 }
 
 // Position (Guard/Forward/Center, bucketed from bball-ref's Pos column), used by the
-// Play tab's "By position" pool. Keyed by player name and merged across all 14 tracked
+// Play tab's "By position" pool. Keyed by player name and merged across all tracked
 // seasons per league (most recent season's position wins on conflict), since a
 // player's primary position is treated as a roughly stable career attribute here.
 // All-Star flags, used by the Play tab's "All Stars" pool. Unlike position, this is
 // KEYED PER SEASON (each season is its own honor, not a career-long label) -- a
 // player who made an All-Star team in a prior season but not this one should only
 // show up in the "All Stars" pool for the season(s) they actually made it. The 'avg'
-// pseudo-season (14-year blend) has no real single-season answer, so it falls back to
-// "was an All-Star in any of the 14 tracked seasons."
+// pseudo-season (multi-year blend) has no real single-season answer, so it falls back to
+// "was an All-Star in any of the tracked seasons."
 const ALL_STARS = { nba: {}, wnba: {} };
 for (const lg of ['nba', 'wnba']) {
   for (const sea in ALL_STARS_RAW[lg]) {
@@ -879,8 +901,21 @@ function ordinal(n) {
   }
 }
 // avgG: suggested games filter for the 'avg' pseudo-season, whose G is the SUM of games
-// across all 14 seasons. Set to about four full seasons (4 x 82 NBA, 4 x 44 WNBA).
+// across all tracked seasons. Set to about four full seasons (4 x 82 NBA, 4 x 44 WNBA).
 const SUGGESTED = { nba: { mpg: 20, ppg: 22, g: 41, avgG: 328 }, wnba: { mpg: 20, ppg: 16, g: 22, avgG: 176 } };
+
+// Suggested games filter for a season. A season still being played has no one near the
+// full-season default, so it uses half of the most games anyone has played so far
+// (rounded), never above the normal default.
+function suggestedG(lg, season) {
+  const s = SUGGESTED[lg];
+  if (season === 'avg') return s.avgG;
+  if (isInProgress(lg, season)) {
+    const maxG = Math.max(0, ...DATA[lg][season].map(r => r.g));
+    return Math.min(s.g, Math.round(maxG / 2));
+  }
+  return s.g;
+}
 
 let state = { league: 'nba', season: 'current', sortKey: 'score', sortDir: -1, mpg: SUGGESTED.nba.mpg, ppg: SUGGESTED.nba.ppg, g: SUGGESTED.nba.g, search: '', team: '' };
 
@@ -931,7 +966,7 @@ function applyHash(hash) {
       const sg = SUGGESTED[state.league];
       state.mpg = sg.mpg; state.ppg = sg.ppg;
     }
-    const season = SEASON_KEYS.includes(h.s) ? h.s : (h.lg ? 'current' : state.season);
+    const season = seasonKeys(state.league).includes(h.s) ? h.s : (h.lg ? 'current' : state.season);
     state.season = season;
     populateSeasons();
     applySeason(season);
@@ -967,8 +1002,7 @@ function applyHash(hash) {
 
 function populateSeasons() {
   const box = document.getElementById('seasonToggle');
-  const labels = SEASON_LABELS[state.league];
-  box.innerHTML = SEASON_KEYS.map(k => `<button class="toggle-btn season-btn${k === state.season ? ' active' : ''}" data-season="${k}">${labels[k]}</button>`).join('');
+  box.innerHTML = seasonKeys(state.league).map(k => `<button class="toggle-btn season-btn${k === state.season ? ' active' : ''}" data-season="${k}">${seasonText(state.league, k)}</button>`).join('');
   box.querySelectorAll('.season-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       box.querySelectorAll('.season-btn').forEach(b => b.classList.remove('active'));
@@ -983,7 +1017,7 @@ function applySeason(season) {
   // scale the games-played slider to the current season's actual range (single season vs. 4-year combined volume)
   const maxG = Math.max(...DATA[state.league][season].map(r => r.g));
   gSlider.max = maxG;
-  const g = season === 'avg' ? SUGGESTED[state.league].avgG : SUGGESTED[state.league].g;
+  const g = suggestedG(state.league, season);
   state.g = Math.min(g, maxG);
   gSlider.value = state.g;
   document.getElementById('gVal').textContent = state.g;
@@ -1183,7 +1217,7 @@ document.querySelectorAll('thead th').forEach(th => {
 document.getElementById('resetBtn').addEventListener('click', () => {
   const s = SUGGESTED[state.league];
   const maxG = Math.max(...DATA[state.league][state.season].map(r => r.g));
-  const g = state.season === 'avg' ? s.avgG : s.g;
+  const g = suggestedG(state.league, state.season);
   state.mpg = s.mpg; state.ppg = s.ppg; state.g = Math.min(g, maxG); state.search = ''; state.team = '';
   state.sortKey = 'score'; state.sortDir = -1;
   mpgSlider.value = s.mpg; ppgSlider.value = s.ppg; gSlider.max = maxG; gSlider.value = state.g;
@@ -1203,15 +1237,6 @@ updateHeaderArrows();
 /* ============================================================
    PLAY MODE -- Chunks 1 & 2: round-generation logic + setup UI
    ============================================================ */
-
-// Abbreviated season labels for the toggle-group UI (mirrors the League buttons' style).
-const SEASON_ABBR = {
-  nba: { current: '25-26', prior: '24-25', prior2: '23-24', prior3: '22-23', prior4: '21-22', prior5: '20-21', prior6: '19-20', prior7: '18-19', prior8: '17-18', prior9: '16-17', prior10: '15-16', prior11: '14-15', prior12: '13-14', prior13: '12-13', avg: 'Avg' },
-  wnba: { current: '2026', prior: '2025', prior2: '2024', prior3: '2023', prior4: '2022', prior5: '2021', prior6: '2020', prior7: '2019', prior8: '2018', prior9: '2017', prior10: '2016', prior11: '2015', prior12: '2014', prior13: '2013', avg: 'Avg' },
-  // Used when league is 'random' -- a specific year would be misleading since NBA/WNBA
-  // haven't been resolved yet, so these are relative labels instead.
-  neutral: { current: 'Now', prior: '-1', prior2: '-2', prior3: '-3', prior4: '-4', prior5: '-5', prior6: '-6', prior7: '-7', prior8: '-8', prior9: '-9', prior10: '-10', prior11: '-11', prior12: '-12', prior13: '-13', avg: 'Avg' },
-};
 
 // Saved bests. Every localStorage access is wrapped, since it can throw
 // (private mode, blocked storage).
@@ -1261,7 +1286,10 @@ function shuffle(arr) {
 // across pools directly isn't apples-to-apples.
 function resolveGamePool(config) {
   const league = config.league === 'random' ? pickRandom(['nba', 'wnba']) : config.league;
-  const season = config.season === 'random' ? pickRandom(SEASON_KEYS) : config.season;
+  // A fixed season that this league does not track (say NBA's 15th season on the
+  // WNBA) falls back to a random one rather than an empty pool.
+  const keys = seasonKeys(league);
+  const season = (config.season === 'random' || !keys.includes(config.season)) ? pickRandom(keys) : config.season;
   return { league, season, pool: DATA[league][season] };
 }
 
@@ -1271,7 +1299,7 @@ function resolveGamePool(config) {
 // and 'all' are flat cuts; 'topx' takes the top N scorers by PPG, where N is
 // the same "Number of players" count from setup -- so Top Scorers mode ranks
 // exactly the field it draws from, rather than sampling from a larger cut.
-// 'allstar' filters to players who made an All-Star team in any of the 14
+// 'allstar' filters to players who made an All-Star team in any of the
 // tracked seasons; 'position' filters to a Guard/Forward/Center bucket
 // (or a randomly-chosen one); 'team' filters to a single team's roster (or
 // a randomly-chosen team). Falls back to the unfiltered pool if a cut is too
@@ -1281,7 +1309,7 @@ function applyUniverse(pool, league, season, config) {
   let filtered;
   if (universe === 'default') {
     const s = SUGGESTED[league];
-    const g = season === 'avg' ? s.avgG : s.g;
+    const g = suggestedG(league, season);
     filtered = pool.filter(p => p.mpg >= s.mpg && p.ppg >= s.ppg && p.g >= g);
   } else if (universe === 'ppg20') {
     filtered = pool.filter(p => p.ppg >= 20);
@@ -1333,10 +1361,10 @@ function generateRound(config) {
 
 function populateGameSeasons() {
   const sel = document.getElementById('gameSeasonToggle');
-  const labels = SEASON_LABELS[gameConfig.league];
-  const keys = [...SEASON_KEYS, 'random'];
+  const keys = [...seasonKeys(gameConfig.league), 'random'];
+  if (!keys.includes(gameConfig.season)) gameConfig.season = 'current';
   sel.innerHTML = keys.map(k =>
-    `<option value="${k}"${k === gameConfig.season ? ' selected' : ''}>${k === 'random' ? 'Random' : labels[k]}</option>`
+    `<option value="${k}"${k === gameConfig.season ? ' selected' : ''}>${k === 'random' ? 'Random' : seasonText(gameConfig.league, k)}</option>`
   ).join('');
   sel.onchange = () => {
     gameConfig.season = sel.value;
@@ -1851,11 +1879,11 @@ function duelPreviewPool(config) {
 
 function populateDuelSeasons() {
   const sel = document.getElementById('duelSeasonToggle');
-  const labels = SEASON_LABELS[duelConfig.league];
   if (duelConfig.mode === 'anchor' && duelConfig.season === 'random') duelConfig.season = 'current';
-  const keys = duelConfig.mode === 'anchor' ? [...SEASON_KEYS] : [...SEASON_KEYS, 'random'];
+  const keys = duelConfig.mode === 'anchor' ? [...seasonKeys(duelConfig.league)] : [...seasonKeys(duelConfig.league), 'random'];
+  if (!keys.includes(duelConfig.season)) duelConfig.season = 'current';
   sel.innerHTML = keys.map(k =>
-    `<option value="${k}"${k === duelConfig.season ? ' selected' : ''}>${k === 'random' ? 'Random' : labels[k]}</option>`
+    `<option value="${k}"${k === duelConfig.season ? ' selected' : ''}>${k === 'random' ? 'Random' : seasonText(duelConfig.league, k)}</option>`
   ).join('');
   sel.onchange = () => {
     duelConfig.season = sel.value;
@@ -2393,7 +2421,7 @@ function escapeAttr(str) {
 
 function openPlayerCard(name) {
   const lg = state.league;
-  const seasons = SEASON_KEYS.filter(k => k !== 'avg');
+  const seasons = seasonKeys(lg).filter(k => k !== 'avg');
   const rows = [];
   for (const k of seasons) {
     const r = DATA[lg][k].find(x => x.player === name);
@@ -2501,7 +2529,7 @@ function buildDailyRound() {
     // Only finished seasons: a season still being played changes with every data
     // refresh, which would change the day's players partway through the day.
     const inProgress = (typeof IN_PROGRESS !== 'undefined' && IN_PROGRESS[league]) || [];
-    const season = pickRandom(SEASON_KEYS.filter(k => k !== 'avg' && !inProgress.includes(k)));
+    const season = pickRandom(seasonKeys(league).filter(k => k !== 'avg' && !inProgress.includes(k)));
     const round = generateRound({ league, season, n: 5, confidence: false, universe: 'default', position: 'Guard', team: 'random' });
     round.daily = { date, num };
     return round;
