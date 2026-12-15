@@ -718,6 +718,7 @@
           <div class="results-num" id="resultsNum"></div>
           <div class="results-label" id="resultsLabel"></div>
         </div>
+        <div class="best-note" id="friendNote"></div>
         <div class="best-note" id="resultsBestNote"></div>
         <div class="daily-share" id="dailyShare" style="display:none">
           <pre id="dailyShareText"></pre>
@@ -732,6 +733,7 @@
         </div>
         <div class="results-actions">
           <button class="back-link" id="resultsBackBtn">&larr; Back to setup</button>
+          <button class="copy-btn" id="challengeBtn">Challenge a friend</button>
           <button class="copy-btn" id="shareBtn">Share</button>
           <button class="start-btn" id="playAgainBtn">Play again</button>
         </div>
@@ -1102,7 +1104,7 @@ function parseHash(hash) {
   const out = {};
   const parts = hash.replace(/^#/, '').split('&');
   if (parts[0] === 'rankings' || parts[0] === 'play') out.view = parts[0];
-  for (const part of parts.slice(1)) {
+  for (const part of parts) {
     const i = part.indexOf('=');
     if (i < 1) continue;
     let v = part.slice(i + 1);
@@ -1120,6 +1122,14 @@ function applyHash(hash) {
   const h = parseHash(hash);
   hashReady = false;
   closePlayerCard(); // an open card belongs to the old league and season
+  const ch = h.challenge !== undefined ? parseChallenge(h) : null;
+  if (ch) {
+    setView('play'); // hashReady is still false, so the challenge link stays in the URL
+    document.querySelector('.play-mode-tab[data-mode="rank"]').click();
+    startChallenge(ch);
+    hashReady = true;
+    return;
+  }
   if (h.view === 'rankings') {
     if (h.lg === 'nba' || h.lg === 'wnba') {
       state.league = h.lg;
@@ -1973,6 +1983,8 @@ function renderResults(round) {
   renderHighlights(round);
   renderDailyShare(round, label);
   document.getElementById('shareBtn').style.display = round.daily ? 'none' : '';
+  document.getElementById('challengeBtn').style.display = round.daily ? 'none' : '';
+  document.getElementById('friendNote').textContent = round.friendScore != null ? `Your friend scored ${round.friendScore.toFixed(1)}` : '';
 
   const pickByName = {};
   res.picks.forEach(pk => { pickByName[pk.key] = pk; });
@@ -2008,8 +2020,61 @@ function showSetup() {
   document.getElementById('gameRound').style.display = 'none';
 }
 
-function startRound() {
-  GAME.round = generateRound(gameConfig);
+function randomSeed() { return Math.random().toString(36).slice(2, 10).padEnd(8, '0'); }
+// Same config and seed always give the same players in the same order.
+function buildSeededRound(cfg, seed) {
+  RNG = seededRng(seed);
+  try {
+    const round = generateRound({ ...cfg });
+    round.seed = seed;
+    round.cfg = { ...cfg };
+    return round;
+  } finally { RNG = Math.random; }
+}
+// Reads a challenge link. Any bad value returns null, so the page shows the normal setup.
+function parseChallenge(h) {
+  const seed = h.challenge;
+  const lg = h.lg, s = h.s, u = h.u;
+  const pos = h.pos === undefined ? 'Guard' : h.pos;
+  const tm = h.tm === undefined ? 'random' : h.tm;
+  const n = intInRange(h.n, 3, 15);
+  if (!/^[a-z0-9]{6,16}$/.test(seed || '')) return null;
+  if (!['nba', 'wnba', 'random'].includes(lg)) return null;
+  if (!(s === 'random' || seasonKeys(lg).includes(s))) return null;
+  if (n === null) return null;
+  if (!['default', 'allstar', 'ppg20', 'topx', 'position', 'team', 'all'].includes(u)) return null;
+  if (!['Guard', 'Forward', 'Center', 'random'].includes(pos)) return null;
+  const teams = new Set((lg === 'random' ? ['nba', 'wnba'] : [lg])
+    .flatMap(l => Object.values(DATA[l]).flatMap(rows => rows.flatMap(r => r.team.split('/')))));
+  if (tm !== 'random' && !teams.has(tm)) return null;
+  let vs = null;
+  if (h.vs !== undefined) {
+    if (!/^\d{1,3}(\.\d{1,2})?$/.test(h.vs) || +h.vs > 100) return null;
+    vs = +h.vs;
+  }
+  return { seed, vs, cfg: { league: lg, season: s, n, confidence: h.conf === '1', hard: h.hard === '1', universe: u, position: pos, team: tm } };
+}
+function challengeLink(round) {
+  const c = round.cfg;
+  let h = `#challenge=${round.seed}&lg=${c.league}&s=${encodeURIComponent(c.season)}&n=${c.n}&u=${c.universe}` +
+    `&pos=${encodeURIComponent(c.position)}&tm=${encodeURIComponent(c.team)}`;
+  if (c.hard) h += '&hard=1';
+  if (c.confidence) h += '&conf=1';
+  return SITE_URL + h + `&vs=${round.result.score.toFixed(1)}`;
+}
+function challengeMessage(round) {
+  const label = document.getElementById('resultsLabel').textContent;
+  const seasonLabel = SEASON_LABELS[round.league][round.season];
+  return `Ethical Hooper: I scored ${round.result.score.toFixed(1)} (${label}) ranking ${round.n} ${round.league.toUpperCase()} players, ${seasonLabel}${round.hard ? ', hard mode' : ''}. Can you beat me?\n${challengeLink(round)}`;
+}
+function startRound() { launchRound(buildSeededRound(gameConfig, randomSeed()), null); }
+function startChallenge(ch) {
+  launchRound(buildSeededRound(ch.cfg, ch.seed), ch.vs);
+  document.body.className = 'league-' + GAME.round.league;
+}
+function launchRound(round, friendScore) {
+  round.friendScore = friendScore;
+  GAME.round = round;
   document.getElementById('gameSetup').style.display = 'none';
   document.getElementById('gameRound').style.display = '';
   document.getElementById('board').style.display = '';
@@ -3144,10 +3209,10 @@ document.getElementById('dailyBtn').addEventListener('click', startDailyRound);
 // Share for regular (non-daily) results. Uses the native share sheet when it
 // exists, otherwise copies the text to the clipboard.
 const SITE_URL = 'https://ajhausman.github.io/ethical-hooper/';
-async function shareText(text, btn) {
-  const idle = 'Share';
+async function shareText(text, btn, url = SITE_URL) {
+  const idle = btn.dataset.label || (btn.dataset.label = btn.textContent);
   if (navigator.share) {
-    try { await navigator.share({ text, url: SITE_URL }); return; }
+    try { await navigator.share({ text, url }); return; }
     catch (e) { if (e && e.name === 'AbortError') return; /* otherwise fall back to copy */ }
   }
   try { await navigator.clipboard.writeText(text); }
@@ -3174,6 +3239,11 @@ function duelShareMessage(d) {
 }
 document.getElementById('shareBtn').addEventListener('click', (e) => {
   if (GAME.round && !GAME.round.daily && GAME.round.result) shareText(rankShareMessage(GAME.round), e.currentTarget);
+});
+document.getElementById('challengeBtn').addEventListener('click', (e) => {
+  if (GAME.round && !GAME.round.daily && GAME.round.result && GAME.round.seed) {
+    shareText(challengeMessage(GAME.round), e.currentTarget, challengeLink(GAME.round));
+  }
 });
 document.getElementById('duelShareBtn').addEventListener('click', (e) => {
   if (DUEL.round) shareText(duelShareMessage(DUEL.round), e.currentTarget);
