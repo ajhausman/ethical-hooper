@@ -1226,11 +1226,11 @@ function getBest(kind) {
     return isFinite(v) ? v : null;
   } catch (e) { return null; }
 }
-// Returns true when value beats the saved best (or there was none).
+// Returns true when value beats the saved best (or there was none) and was stored.
 function saveBest(kind, value) {
   const prev = getBest(kind);
   if (prev !== null && value <= prev) return false;
-  try { localStorage.setItem(BEST_KEYS[kind], String(value)); } catch (e) {}
+  try { localStorage.setItem(BEST_KEYS[kind], String(value)); } catch (e) { return false; }
   return true;
 }
 function refreshBestLabels() {
@@ -1820,7 +1820,7 @@ document.getElementById('submitRoundBtn').addEventListener('click', () => {
     if (saveBest('rank', GAME.round.result.score)) {
       note.textContent = prev === null ? 'First saved score.' : `New best! Old best was ${prev.toFixed(1)}.`;
     } else {
-      note.textContent = `Your best: ${prev.toFixed(1)}`;
+      note.textContent = prev === null ? '' : `Your best: ${prev.toFixed(1)}`;
     }
     refreshBestLabels();
   }
@@ -2318,7 +2318,7 @@ function renderDuelResults() {
     if (saveBest('streak', dround.score)) {
       bestNote.textContent = prev === null ? 'First saved streak.' : `New best streak! Old best was ${prev}.`;
     } else {
-      bestNote.textContent = `Your best streak: ${prev}`;
+      bestNote.textContent = prev === null ? '' : `Your best streak: ${prev}`;
     }
     refreshBestLabels();
   }
