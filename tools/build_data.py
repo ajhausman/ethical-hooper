@@ -267,7 +267,10 @@ def build(args):
 def existing_all_stars(path):
     html = open(path, encoding='utf-8').read()
     m = re.search(r'const ALL_STARS_RAW = (.*?);\n', html)
-    return json.loads(m.group(1)) if m else {}
+    if not m:
+        return {}
+    # The page writes the league keys without quotes (nba: {...}); quote them for JSON.
+    return json.loads(re.sub(r'([{,]\s*)(nba|wnba)\s*:', r'\1"\2":', m.group(1)))
 
 def inject(path, js, labels):
     html = open(path, encoding='utf-8').read()

@@ -23,6 +23,7 @@ jobs:
       - run: pip install requests beautifulsoup4 lxml
       - name: Rebuild
         run: |
+          set -o pipefail
           mkdir -p rebuilt out
           cp index.html rebuilt/index.html
           python tools/build_data.py --cache html_cache --out out --inject rebuilt/index.html 2>&1 | tee out/build_log.txt
