@@ -332,6 +332,14 @@
   .daily-kicker{font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); font-weight:700;}
   .daily-title{font-size:15px; font-weight:600; margin-top:2px;}
   .daily-sub{font-size:12px; color:var(--ink-soft); margin-top:3px;}
+  .daily-streak{font-size:12px; font-weight:600; color:var(--accent); margin-top:4px;}
+  .daily-history{max-width:640px; margin:-16px 0 26px; font-size:13px;}
+  .daily-history summary{cursor:pointer; font-weight:600; padding:6px 0;}
+  .daily-history-grid{display:grid; grid-template-columns:repeat(7,1fr); gap:6px; margin-top:8px;}
+  .daily-chip{aspect-ratio:1; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:700; border:1px dashed var(--line);}
+  .daily-chip.missed{background:transparent;}
+  .daily-chip.today{outline:2px solid var(--accent); outline-offset:1px;}
+  .daily-history-note{font-size:11px; color:var(--ink-soft); margin-top:8px;}
   .daily-share{border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:0 0 20px; background:var(--panel); max-width:520px;}
   .daily-share pre{font-family:inherit; font-size:14px; margin:0 0 10px; white-space:pre-wrap; line-height:1.5;}
   .copy-btn{background:var(--ink); color:var(--on-toolbar); border:none; border-radius:6px; padding:8px 14px; font:inherit; font-size:13px; font-weight:600; cursor:pointer;}
@@ -586,9 +594,16 @@
           <div class="daily-kicker" id="dailyKicker">Daily challenge</div>
           <div class="daily-title">Today's 5: the same players for everyone</div>
           <div class="daily-sub" id="dailyStatus">New players every day at midnight ET.</div>
+          <div class="daily-streak" id="dailyStreak" style="display:none"></div>
         </div>
         <button class="start-btn" id="dailyBtn">Play today's</button>
       </div>
+
+      <details class="daily-history" id="dailyHistory" style="display:none">
+        <summary>Your daily history</summary>
+        <div class="daily-history-grid" id="dailyHistoryGrid"></div>
+        <div class="daily-history-note">Last 28 days, oldest first. Empty squares are days you did not play.</div>
+      </details>
 
       <div class="setup-row">
         <div class="setup-field">
@@ -2644,6 +2659,67 @@ function dailyStore(date, value) {
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(value));
   } catch (e) { return null; }
 }
+// Streaks and history. Every localStorage call is guarded; if storage is blocked,
+// the streak line and the history section stay hidden.
+function dayShift(date, n) {
+  const [y, m, d] = date.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+}
+function dailyStorageOk() {
+  try { localStorage.setItem('ehi-daily-probe', '1'); localStorage.removeItem('ehi-daily-probe'); return true; } catch (e) { return false; }
+}
+function playedDays() {
+  const days = new Set();
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i) || '';
+    const day = key.startsWith('ehi-daily-') ? key.slice(10) : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(day)) days.add(day);
+  }
+  return days;
+}
+function dailyStreaks(days, today) {
+  // Current: played days in a row ending today, or yesterday if today is not played yet.
+  let cur = 0;
+  let d = days.has(today) ? today : dayShift(today, -1);
+  while (days.has(d)) { cur++; d = dayShift(d, -1); }
+  // Best: the longest run anywhere in the saved history.
+  let best = 0, run = 0, prev = null;
+  for (const day of [...days].sort()) {
+    run = prev && dayShift(prev, 1) === day ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = day;
+  }
+  return { cur, best };
+}
+function renderDailyHistory() {
+  const streakEl = document.getElementById('dailyStreak');
+  const box = document.getElementById('dailyHistory');
+  let days = null;
+  try { if (dailyStorageOk()) days = playedDays(); } catch (e) { days = null; }
+  if (!days) { streakEl.style.display = 'none'; box.style.display = 'none'; return; }
+  const { date: today } = dailyInfo();
+  const { cur, best } = dailyStreaks(days, today);
+  streakEl.textContent = `Streak: ${cur} day${cur === 1 ? '' : 's'} • Best: ${best}`;
+  streakEl.style.display = '';
+  const grid = document.getElementById('dailyHistoryGrid');
+  grid.innerHTML = '';
+  for (let i = 27; i >= 0; i--) {
+    const day = dayShift(today, -i);
+    const saved = days.has(day) ? dailyStore(day) : null;
+    const valid = saved && typeof saved.score === 'number';
+    const cell = document.createElement('div');
+    cell.className = 'daily-chip' + (valid ? '' : ' missed') + (i === 0 ? ' today' : '');
+    if (valid) {
+      const t = tierInfo(saved.score);
+      cell.style.background = t.bg;
+      cell.style.color = t.ink;
+      cell.textContent = Math.round(saved.score);
+    }
+    cell.title = `${day}: ${valid ? saved.score.toFixed(1) : 'not played'}`;
+    grid.appendChild(cell);
+  }
+  box.style.display = '';
+}
 function buildDailyRound() {
   const { date, num } = dailyInfo();
   RNG = seededRng('ethical-hooper-' + date);
@@ -2668,6 +2744,7 @@ function refreshDailyCard() {
     ? `You scored ${saved.score.toFixed(1)} today. New players tomorrow.`
     : 'New players every day at midnight ET.';
   document.getElementById('dailyBtn').textContent = saved ? "Replay today's" : "Play today's";
+  renderDailyHistory();
 }
 function startDailyRound() {
   GAME.round = buildDailyRound();
