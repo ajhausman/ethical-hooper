@@ -173,6 +173,8 @@
   .switch input:checked + .switch-track::before{transform:translateX(16px);}
   .setup-footer{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:6px; padding-top:20px; border-top:1px solid var(--line-soft);}
   .best-score{font-size:12px; color:var(--ink-soft);}
+  .best-note{font-size:12px; color:var(--ink-soft); margin:-8px 0 14px; min-height:0;}
+  .best-note:empty{display:none;}
   .best-score b{color:var(--ink); font-weight:700;}
   .start-btn{
     font-family:inherit; font-size:13.5px; font-weight:700; letter-spacing:.02em; color:#fff;
@@ -256,6 +258,12 @@
   .conf-badge{color:var(--accent); font-size:11px; margin-left:6px;}
   .results-table .confidence-col{display:none;}
   .results-table.with-confidence .confidence-col{display:table-cell;}
+  .stat-line{display:block; color:var(--ink-soft); font-size:11px; font-weight:400; margin-top:2px; line-height:1.35;}
+  .rr-player .stat-line{white-space:normal; min-width:150px;}
+  .stat-line i{font-style:normal; white-space:nowrap;}
+  .duel-card .duel-stats{font-size:11px; font-weight:400; color:var(--ink-soft); margin-top:6px; line-height:1.4;}
+  .duel-card .duel-stats i{font-style:normal; display:block;}
+  .rr-matchup-stats{display:block; color:var(--ink-soft); font-size:11px; font-weight:400; margin-top:2px; line-height:1.35;}
   .results-actions{display:flex; justify-content:space-between; align-items:center;}
 
   .anchor-picker{position:relative; max-width:320px;}
@@ -314,6 +322,25 @@
   .daily-share{border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:0 0 20px; background:var(--panel); max-width:520px;}
   .daily-share pre{font-family:inherit; font-size:14px; margin:0 0 10px; white-space:pre-wrap; line-height:1.5;}
   .copy-btn{background:var(--ink); color:var(--on-toolbar); border:none; border-radius:6px; padding:8px 14px; font:inherit; font-size:13px; font-weight:600; cursor:pointer;}
+  @media (max-width:520px){
+    .results-table td, .results-table th{padding:7px 4px;}
+    .results-table th{font-size:9.5px;}
+    .results-table{table-layout:auto;}
+    .results-table th, .results-table td{overflow:visible; text-overflow:clip; white-space:normal;}
+    .results-table td:first-child, .results-table td.rr-actual{white-space:nowrap;}
+    .results-table td.rr-player{min-width:0;}
+    .rr-player .stat-line{min-width:0;}
+    .results-table td.rr-rank{width:1%;}
+    #duelResultsBody td{font-size:11.5px; padding:7px 3px;}
+    #duelResultsBody .rr-matchup-stats{font-size:10px;}
+    .rr-team{display:block; margin-left:0;}
+    .duel-card{min-width:0; overflow-wrap:break-word; padding:20px 8px;}
+    .duel-vs{flex:0 0 auto; font-size:12px; padding:0;}
+    .duel-card .duel-name{font-size:16px;}
+    .duel-stage{gap:8px;}
+    .duel-card{padding:20px 10px;}
+    .duel-card .duel-name{font-size:17px;}
+  }
 </style>
 </head>
 <body class="league-nba">
@@ -475,6 +502,14 @@
           </label>
           <div class="game-sub" style="margin:0; font-size:11px;">Rate each pick 1-5 stars. Higher stars swing your points harder both ways: nail it at 5 stars and your score can break 100, but miss it and it costs you more.</div>
         </div>
+        <div class="setup-field">
+          <div class="field-label">Hard mode</div>
+          <label class="switch">
+            <input type="checkbox" id="hardToggle">
+            <span class="switch-track"></span>
+          </label>
+          <div class="game-sub" style="margin:0; font-size:11px;">Picks players with close scores, so the order is much harder to call.</div>
+        </div>
       </div>
 
       <div class="setup-footer">
@@ -506,6 +541,7 @@
           <div class="results-num" id="resultsNum"></div>
           <div class="results-label" id="resultsLabel"></div>
         </div>
+        <div class="best-note" id="resultsBestNote"></div>
         <div class="daily-share" id="dailyShare" style="display:none">
           <pre id="dailyShareText"></pre>
           <button class="copy-btn" id="dailyCopyBtn">Copy result</button>
@@ -519,6 +555,7 @@
         </div>
         <div class="results-actions">
           <button class="back-link" id="resultsBackBtn">&larr; Back to setup</button>
+          <button class="copy-btn" id="shareBtn">Share</button>
           <button class="start-btn" id="playAgainBtn">Play again</button>
         </div>
       </div>
@@ -612,7 +649,10 @@
       </div>
 
       <div class="setup-footer">
-        <div id="duelSetupStatus" class="game-sub" style="margin:0; font-size:12px;"></div>
+        <div>
+          <div class="best-score" id="duelBestLabel"></div>
+          <div id="duelSetupStatus" class="game-sub" style="margin:0; font-size:12px;"></div>
+        </div>
         <button class="start-btn" id="startDuelBtn">Start</button>
       </div>
     </div>
@@ -635,6 +675,7 @@
           <div class="results-num" id="duelResultsNum"></div>
           <div class="results-label" id="duelResultsLabel"></div>
         </div>
+        <div class="best-note" id="duelResultsBestNote"></div>
         <div class="game-sub" id="duelResultsNote" style="margin:0 0 16px; font-size:12px; display:none;"></div>
         <div class="results-table-wrap">
           <table class="results-table">
@@ -644,6 +685,7 @@
         </div>
         <div class="results-actions">
           <button class="back-link" id="duelResultsBackBtn">&larr; Back to setup</button>
+          <button class="copy-btn" id="duelShareBtn">Share</button>
           <button class="start-btn" id="duelPlayAgainBtn">Play again</button>
         </div>
       </div>
@@ -712,6 +754,14 @@ for (const lg of ['nba', 'wnba']) {
   for (const sea in ALL_STARS_RAW[lg]) {
     ALL_STARS[lg][sea] = new Set(ALL_STARS_RAW[lg][sea]);
   }
+}
+
+// Short stat bits shown on reveal so people can see why a player scored as they did.
+function statBits(p) {
+  return [`${p.ppg.toFixed(1)} PPG`, `${p.fgpct.toFixed(0)}% FG pts`, `${ordinal(p.foulPctile)} FTA rate`];
+}
+function statLineHtml(p) {
+  return `<span class="stat-line">${statBits(p).map(b => `<i>${b}</i>`).join(' &middot; ')}</span>`;
 }
 
 function ordinal(n) {
@@ -1060,7 +1110,29 @@ const SEASON_ABBR = {
   neutral: { current: 'Now', prior: '-1', prior2: '-2', prior3: '-3', prior4: '-4', prior5: '-5', prior6: '-6', prior7: '-7', prior8: '-8', prior9: '-9', prior10: '-10', prior11: '-11', prior12: '-12', prior13: '-13', avg: 'Avg' },
 };
 
-let gameConfig = { league: 'nba', season: 'current', n: 5, confidence: false, universe: 'default', position: 'Guard', team: 'random' };
+// Saved bests. Every localStorage access is wrapped, since it can throw
+// (private mode, blocked storage).
+const BEST_KEYS = { rank: 'ehi-best-rank', streak: 'ehi-best-streak' };
+function getBest(kind) {
+  try {
+    const v = parseFloat(localStorage.getItem(BEST_KEYS[kind]));
+    return isFinite(v) ? v : null;
+  } catch (e) { return null; }
+}
+// Returns true when value beats the saved best (or there was none).
+function saveBest(kind, value) {
+  const prev = getBest(kind);
+  if (prev !== null && value <= prev) return false;
+  try { localStorage.setItem(BEST_KEYS[kind], String(value)); } catch (e) {}
+  return true;
+}
+function refreshBestLabels() {
+  const r = getBest('rank'), st = getBest('streak');
+  document.getElementById('bestScoreLabel').innerHTML = r === null ? '' : `Best: <b>${r.toFixed(1)}</b>`;
+  document.getElementById('duelBestLabel').innerHTML = st === null ? '' : `Best streak: <b>${st}</b>`;
+}
+
+let gameConfig = { league: 'nba', season: 'current', n: 5, confidence: false, hard: false, universe: 'default', position: 'Guard', team: 'random' };
 let GAME = { round: null };
 
 // --- Chunk 1: round-generation logic -----------------------------------
@@ -1135,12 +1207,23 @@ function generateRound(config) {
   const { league, season, pool: rawPool } = resolveGamePool(config);
   const pool = applyUniverse(rawPool, league, season, config);
   const n = Math.max(1, Math.min(config.n, pool.length));
-  const picked = shuffle(pool).slice(0, n);
+  let picked;
+  if (config.hard) {
+    // Hard mode: take a random window of the score-sorted pool so the N picks
+    // sit close together. The window is a bit bigger than N so it is not
+    // always the same N players. All randomness goes through RNG().
+    const sorted = pool.slice().sort((a, b) => b.score - a.score);
+    const win = Math.min(sorted.length, Math.max(n + 2, Math.ceil(n * 1.5)));
+    const start = Math.floor(RNG() * (sorted.length - win + 1));
+    picked = shuffle(sorted.slice(start, start + win)).slice(0, n);
+  } else {
+    picked = shuffle(pool).slice(0, n);
+  }
   const actualOrder = picked.slice().sort((a, b) => b.score - a.score);
   const displayOrder = shuffle(picked);
   // position/team are carried along so results screen can re-derive the exact same
   // pool this round drew from, for scoring the revealed "players shown" percentile.
-  return { league, season, n, confidence: config.confidence, universe: config.universe, position: config.position, team: config.team, players: picked, actualOrder, displayOrder };
+  return { league, season, n, confidence: config.confidence, hard: !!config.hard, universe: config.universe, position: config.position, team: config.team, players: picked, actualOrder, displayOrder };
 }
 
 // --- Chunk 2: setup screen UI -------------------------------------------
@@ -1236,6 +1319,9 @@ document.querySelectorAll('.quick-btn').forEach(btn => {
 document.getElementById('confidenceToggle').addEventListener('change', (e) => {
   gameConfig.confidence = e.target.checked;
 });
+document.getElementById('hardToggle').addEventListener('change', (e) => {
+  gameConfig.hard = e.target.checked;
+});
 
 function universeLabel(round) {
   if (round.universe === 'topx') return `top ${round.n} scorers`;
@@ -1247,7 +1333,7 @@ function renderRoundMeta(round) {
   const leagueLabel = round.league.toUpperCase();
   const seasonLabel = SEASON_LABELS[round.league][round.season];
   document.getElementById('roundMeta').textContent =
-    `${leagueLabel} • ${seasonLabel} • ${universeLabel(round)} • ${round.n} players${round.confidence ? ' • confidence picks on' : ''}`;
+    `${leagueLabel} • ${seasonLabel} • ${universeLabel(round)} • ${round.n} players${round.confidence ? ' • confidence picks on' : ''}${round.hard ? ' • hard mode' : ''}`;
 }
 
 // --- Chunk 3: drag-and-drop ranking board -------------------------------
@@ -1556,6 +1642,7 @@ function renderResults(round) {
   document.getElementById('resultsLabel').textContent = label;
   renderHighlights(round);
   renderDailyShare(round, label);
+  document.getElementById('shareBtn').style.display = round.daily ? 'none' : '';
 
   const pickByName = {};
   res.picks.forEach(pk => { pickByName[pk.player] = pk; });
@@ -1578,7 +1665,7 @@ function renderResults(round) {
       : '';
     return `<tr>
       <td class="rr-rank">${i + 1}</td>
-      <td class="rr-player">${p.player}<span class="rr-team">${p.team}</span></td>
+      <td class="rr-player">${p.player}<span class="rr-team">${p.team}</span>${statLineHtml(p)}</td>
       <td class="rr-actual">${pk.predictedRank}${hit}</td>
       ${confCell}
       <td><span class="score-chip" style="background:${t.bg}; color:${t.ink}">${pct.toFixed(1)}</span></td>
@@ -1610,6 +1697,18 @@ document.getElementById('submitRoundBtn').addEventListener('click', () => {
   document.getElementById('roundActions').style.display = 'none';
   document.getElementById('resultsPanel').style.display = '';
   renderResults(GAME.round);
+  const note = document.getElementById('resultsBestNote');
+  note.textContent = '';
+  // Daily rounds have their own saved score and do not count toward the regular best.
+  if (!GAME.round.daily) {
+    const prev = getBest('rank');
+    if (saveBest('rank', GAME.round.result.score)) {
+      note.textContent = prev === null ? 'First saved score.' : `New best! Old best was ${prev.toFixed(1)}.`;
+    } else {
+      note.textContent = `Your best: ${prev.toFixed(1)}`;
+    }
+    refreshBestLabels();
+  }
 });
 
 document.getElementById('startGameBtn').addEventListener('click', startRound);
@@ -2006,7 +2105,8 @@ function handleDuelPick(side) {
   // marks the true winner separately, so the two signals don't get confused.
   [['left', leftCard, record.leftScore], ['right', rightCard, record.rightScore]].forEach(([cardSide, card, score]) => {
     card.classList.add('disabled', 'revealed');
-    card.querySelector('.duel-revealed').textContent = `Score: ${score.toFixed(1)}`;
+    const pl = matchup[cardSide];
+    card.querySelector('.duel-revealed').innerHTML = `Score: ${score.toFixed(1)}<div class="duel-stats">${statBits(pl).map(b => `<i>${b}</i>`).join('')}</div>`;
   });
   cards[record.pickedSide].classList.add(record.correct ? 'correct' : 'wrong');
   if (!record.tie) cards[record.actualWinnerSide].classList.add('true-winner');
@@ -2087,6 +2187,18 @@ function renderDuelResults() {
     labelEl.textContent = streakLabel(dround.score);
   }
 
+  const bestNote = document.getElementById('duelResultsBestNote');
+  bestNote.textContent = '';
+  if (dround.config.format === 'streak' && dround.score > 0) {
+    const prev = getBest('streak');
+    if (saveBest('streak', dround.score)) {
+      bestNote.textContent = prev === null ? 'First saved streak.' : `New best streak! Old best was ${prev}.`;
+    } else {
+      bestNote.textContent = `Your best streak: ${prev}`;
+    }
+    refreshBestLabels();
+  }
+
   if (dround.foundBest) {
     noteEl.textContent = `${dround.current.player} is the most ethical hooper in this pool, so the round ended there.`;
     noteEl.style.display = '';
@@ -2097,7 +2209,9 @@ function renderDuelResults() {
   document.getElementById('duelResultsBody').innerHTML = dround.matchups.map((m, i) => {
     const pickedPlayer = m[m.pickedSide];
     const winnerPlayer = m.tie ? pickedPlayer : m[m.actualWinnerSide];
-    const matchupText = `${m.left.player} vs ${m.right.player}`;
+    const matchupText = `${m.left.player} vs ${m.right.player}` +
+      `<span class="rr-matchup-stats">${m.left.player}: ${statBits(m.left).join(', ')}</span>` +
+      `<span class="rr-matchup-stats">${m.right.player}: ${statBits(m.right).join(', ')}</span>`;
     const resultText = m.tie ? 'Tie' : (m.correct ? '✓ Correct' : `✗ ${winnerPlayer.player} was more ethical`);
     return `<tr>
       <td class="rr-rank">${i + 1}</td>
@@ -2328,6 +2442,44 @@ function renderDailyShare(round, label) {
   refreshDailyCard();
 }
 document.getElementById('dailyBtn').addEventListener('click', startDailyRound);
+
+// Share for regular (non-daily) results. Uses the native share sheet when it
+// exists, otherwise copies the text to the clipboard.
+const SITE_URL = 'https://ajhausman.github.io/ethical-hooper/';
+async function shareText(text, btn) {
+  const idle = 'Share';
+  if (navigator.share) {
+    try { await navigator.share({ text, url: SITE_URL }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; /* otherwise fall back to copy */ }
+  }
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e2) {}
+    ta.remove();
+  }
+  btn.textContent = 'Copied';
+  setTimeout(() => { btn.textContent = idle; }, 1500);
+}
+function rankShareMessage(round) {
+  const label = document.getElementById('resultsLabel').textContent;
+  const seasonLabel = SEASON_LABELS[round.league][round.season];
+  return `Ethical Hooper: I scored ${round.result.score.toFixed(1)} (${label}) ranking ${round.n} ${round.league.toUpperCase()} players, ${seasonLabel}${round.hard ? ', hard mode' : ''}.\n${SITE_URL}`;
+}
+function duelShareMessage(d) {
+  const label = document.getElementById('duelResultsLabel').textContent;
+  const seasonLabel = SEASON_LABELS[d.league][d.season];
+  const res = d.config.format === 'fixed' ? `${d.score}/${d.total}` : `a streak of ${d.score}`;
+  return `Ethical Hooper 1v1 Showdown: I got ${res} (${label}), ${d.league.toUpperCase()} ${seasonLabel}.\n${SITE_URL}`;
+}
+document.getElementById('shareBtn').addEventListener('click', (e) => {
+  if (GAME.round && !GAME.round.daily && GAME.round.result) shareText(rankShareMessage(GAME.round), e.currentTarget);
+});
+document.getElementById('duelShareBtn').addEventListener('click', (e) => {
+  if (DUEL.round) shareText(duelShareMessage(DUEL.round), e.currentTarget);
+});
 document.getElementById('dailyCopyBtn').addEventListener('click', async () => {
   const text = document.getElementById('dailyShare').dataset.share;
   const btn = document.getElementById('dailyCopyBtn');
@@ -2342,6 +2494,7 @@ document.getElementById('dailyCopyBtn').addEventListener('click', async () => {
   setTimeout(() => { btn.textContent = 'Copy result'; }, 1500);
 });
 refreshDailyCard();
+refreshBestLabels();
 
 // Apply a shared link on load (after everything above is defined).
 applyHash(INITIAL_HASH);
