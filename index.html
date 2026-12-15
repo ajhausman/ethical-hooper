@@ -923,6 +923,7 @@ function intInRange(v, lo, hi) {
 function applyHash(hash) {
   const h = parseHash(hash);
   hashReady = false;
+  closePlayerCard(); // an open card belongs to the old league and season
   if (h.view === 'rankings') {
     if (h.lg === 'nba' || h.lg === 'wnba') {
       state.league = h.lg;
