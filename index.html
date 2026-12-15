@@ -147,7 +147,8 @@
   .switch input:checked + .switch-track::before{transform:translateX(16px);}
   .setup-footer{display:flex; align-items:center; justify-content:space-between; gap:16px; margin-top:6px; padding-top:20px; border-top:1px solid var(--line-soft);}
   .best-score{font-size:12px; color:var(--ink-soft);}
-  .best-note{font-size:12px; color:var(--ink-soft); margin-top:4px; min-height:0;}
+  .best-note{font-size:12px; color:var(--ink-soft); margin:-8px 0 14px; min-height:0;}
+  .best-note:empty{display:none;}
   .best-score b{color:var(--ink); font-weight:700;}
   .start-btn{
     font-family:inherit; font-size:13.5px; font-weight:700; letter-spacing:.02em; color:#fff;
@@ -232,16 +233,11 @@
   .results-table .confidence-col{display:none;}
   .results-table.with-confidence .confidence-col{display:table-cell;}
   .stat-line{display:block; color:var(--ink-soft); font-size:11px; font-weight:400; margin-top:2px; line-height:1.35;}
+  .rr-player .stat-line{white-space:normal; min-width:150px;}
   .stat-line i{font-style:normal; white-space:nowrap;}
   .duel-card .duel-stats{font-size:11px; font-weight:400; color:var(--ink-soft); margin-top:6px; line-height:1.4;}
   .duel-card .duel-stats i{font-style:normal; display:block;}
   .rr-matchup-stats{display:block; color:var(--ink-soft); font-size:11px; font-weight:400; margin-top:2px; line-height:1.35;}
-  @media (max-width:520px){
-    .results-table td, .results-table th{padding:7px 6px;}
-    .duel-stage{gap:8px;}
-    .duel-card{padding:20px 10px;}
-    .duel-card .duel-name{font-size:17px;}
-  }
   .results-actions{display:flex; justify-content:space-between; align-items:center;}
 
   .anchor-picker{position:relative; max-width:320px;}
@@ -300,6 +296,25 @@
   .daily-share{border:1px solid var(--line); border-radius:8px; padding:14px 18px; margin:0 0 20px; background:var(--panel); max-width:520px;}
   .daily-share pre{font-family:inherit; font-size:14px; margin:0 0 10px; white-space:pre-wrap; line-height:1.5;}
   .copy-btn{background:var(--ink); color:var(--on-toolbar); border:none; border-radius:6px; padding:8px 14px; font:inherit; font-size:13px; font-weight:600; cursor:pointer;}
+  @media (max-width:520px){
+    .results-table td, .results-table th{padding:7px 4px;}
+    .results-table th{font-size:9.5px;}
+    .results-table{table-layout:auto;}
+    .results-table th, .results-table td{overflow:visible; text-overflow:clip; white-space:normal;}
+    .results-table td:first-child, .results-table td.rr-actual{white-space:nowrap;}
+    .results-table td.rr-player{min-width:0;}
+    .rr-player .stat-line{min-width:0;}
+    .results-table td.rr-rank{width:1%;}
+    #duelResultsBody td{font-size:11.5px; padding:7px 3px;}
+    #duelResultsBody .rr-matchup-stats{font-size:10px;}
+    .rr-team{display:block; margin-left:0;}
+    .duel-card{min-width:0; overflow-wrap:break-word; padding:20px 8px;}
+    .duel-vs{flex:0 0 auto; font-size:12px; padding:0;}
+    .duel-card .duel-name{font-size:16px;}
+    .duel-stage{gap:8px;}
+    .duel-card{padding:20px 10px;}
+    .duel-card .duel-name{font-size:17px;}
+  }
 </style>
 </head>
 <body class="league-nba">
@@ -497,8 +512,8 @@
         <div class="results-score">
           <div class="results-num" id="resultsNum"></div>
           <div class="results-label" id="resultsLabel"></div>
-        <div class="best-note" id="resultsBestNote"></div>
         </div>
+        <div class="best-note" id="resultsBestNote"></div>
         <div class="daily-share" id="dailyShare" style="display:none">
           <pre id="dailyShareText"></pre>
           <button class="copy-btn" id="dailyCopyBtn">Copy result</button>
@@ -512,6 +527,7 @@
         </div>
         <div class="results-actions">
           <button class="back-link" id="resultsBackBtn">&larr; Back to setup</button>
+          <button class="copy-btn" id="shareBtn">Share</button>
           <button class="start-btn" id="playAgainBtn">Play again</button>
         </div>
       </div>
@@ -630,8 +646,8 @@
         <div class="results-score">
           <div class="results-num" id="duelResultsNum"></div>
           <div class="results-label" id="duelResultsLabel"></div>
-        <div class="best-note" id="duelResultsBestNote"></div>
         </div>
+        <div class="best-note" id="duelResultsBestNote"></div>
         <div class="game-sub" id="duelResultsNote" style="margin:0 0 16px; font-size:12px; display:none;"></div>
         <div class="results-table-wrap">
           <table class="results-table">
@@ -641,6 +657,7 @@
         </div>
         <div class="results-actions">
           <button class="back-link" id="duelResultsBackBtn">&larr; Back to setup</button>
+          <button class="copy-btn" id="duelShareBtn">Share</button>
           <button class="start-btn" id="duelPlayAgainBtn">Play again</button>
         </div>
       </div>
@@ -1462,6 +1479,7 @@ function renderResults(round) {
   document.getElementById('resultsLabel').textContent = label;
   renderHighlights(round);
   renderDailyShare(round, label);
+  document.getElementById('shareBtn').style.display = round.daily ? 'none' : '';
 
   const pickByName = {};
   res.picks.forEach(pk => { pickByName[pk.player] = pk; });
@@ -2008,7 +2026,7 @@ function renderDuelResults() {
 
   const bestNote = document.getElementById('duelResultsBestNote');
   bestNote.textContent = '';
-  if (dround.config.format === 'streak') {
+  if (dround.config.format === 'streak' && dround.score > 0) {
     const prev = getBest('streak');
     if (saveBest('streak', dround.score)) {
       bestNote.textContent = prev === null ? 'First saved streak.' : `New best streak! Old best was ${prev}.`;
@@ -2260,6 +2278,44 @@ function renderDailyShare(round, label) {
   refreshDailyCard();
 }
 document.getElementById('dailyBtn').addEventListener('click', startDailyRound);
+
+// Share for regular (non-daily) results. Uses the native share sheet when it
+// exists, otherwise copies the text to the clipboard.
+const SITE_URL = 'https://ajhausman.github.io/ethical-hooper/';
+async function shareText(text, btn) {
+  const idle = 'Share';
+  if (navigator.share) {
+    try { await navigator.share({ text, url: SITE_URL }); return; }
+    catch (e) { if (e && e.name === 'AbortError') return; /* otherwise fall back to copy */ }
+  }
+  try { await navigator.clipboard.writeText(text); }
+  catch (e) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); } catch (e2) {}
+    ta.remove();
+  }
+  btn.textContent = 'Copied';
+  setTimeout(() => { btn.textContent = idle; }, 1500);
+}
+function rankShareMessage(round) {
+  const label = document.getElementById('resultsLabel').textContent;
+  const seasonLabel = SEASON_LABELS[round.league][round.season];
+  return `Ethical Hooper: I scored ${round.result.score.toFixed(1)} (${label}) ranking ${round.n} ${round.league.toUpperCase()} players, ${seasonLabel}${round.hard ? ', hard mode' : ''}.\n${SITE_URL}`;
+}
+function duelShareMessage(d) {
+  const label = document.getElementById('duelResultsLabel').textContent;
+  const seasonLabel = SEASON_LABELS[d.league][d.season];
+  const res = d.config.format === 'fixed' ? `${d.score}/${d.total}` : `a streak of ${d.score}`;
+  return `Ethical Hooper 1v1 Showdown: I got ${res} (${label}), ${d.league.toUpperCase()} ${seasonLabel}.\n${SITE_URL}`;
+}
+document.getElementById('shareBtn').addEventListener('click', (e) => {
+  if (GAME.round && !GAME.round.daily && GAME.round.result) shareText(rankShareMessage(GAME.round), e.currentTarget);
+});
+document.getElementById('duelShareBtn').addEventListener('click', (e) => {
+  if (DUEL.round) shareText(duelShareMessage(DUEL.round), e.currentTarget);
+});
 document.getElementById('dailyCopyBtn').addEventListener('click', async () => {
   const text = document.getElementById('dailyShare').dataset.share;
   const btn = document.getElementById('dailyCopyBtn');
