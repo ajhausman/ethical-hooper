@@ -2362,6 +2362,9 @@ document.addEventListener('keydown', (e) => {
   const roundVisible = document.getElementById('duelRound').style.display !== 'none';
   const playStateVisible = document.getElementById('duelPlayState').style.display !== 'none';
   if (!roundVisible || !playStateVisible) return;
+  // Also stay out of the way when the duel is hidden by the Rankings tab or the other
+  // Play tab (the round keeps its display value there), or the keys would act unseen.
+  if (document.getElementById('duelRound').offsetParent === null) return;
 
   const key = e.key.toLowerCase();
   if (!DUEL.resolved) {
