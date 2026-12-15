@@ -72,7 +72,17 @@
     text-decoration:underline; text-underline-offset:3px; padding:6px 0; height:30px;
   }
 
-  .pool-note{color:var(--ink-faint); font-size:11.5px; margin:-6px 0 10px; opacity:.85;}
+  .scoring-summary{color:var(--ink-soft); font-size:13px; margin:10px 0 10px; max-width:820px; line-height:1.5;}
+  .how-scoring{color:var(--ink-soft); font-size:13px; line-height:1.5; max-width:820px; margin:0 0 22px;}
+  .how-scoring summary{display:inline-block; list-style:none; cursor:pointer; color:var(--ink); background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:5px 12px; font-size:12.5px; user-select:none;}
+  .how-scoring summary::-webkit-details-marker{display:none;}
+  .how-scoring summary:hover{border-color:var(--ink-soft);}
+  .how-scoring summary:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+  .how-scoring[open] summary{margin-bottom:10px;}
+  .how-scoring ul{margin:0; padding-left:20px;}
+  .how-scoring li{margin:0 0 6px;}
+  .how-scoring b{color:var(--ink); font-weight:600;}
+  .how-scoring a{color:var(--accent);}
   .count{color:var(--ink-faint); font-size:12px; margin:16px 0 10px; letter-spacing:.02em;}
   .table-scroll{max-height:72vh; overflow-y:auto; border-top:2px solid var(--ink);}
   table{width:100%; border-collapse:collapse; table-layout:fixed;}
@@ -507,10 +517,20 @@
   </div>
 
   <div id="rankingsBody" style="display:none">
-  <div class="subtitle">Score = 80% field-goal share of points + 20% for drawing fewer fouls (a lower FTA/FGA rate scores higher), then converted to a percentile against the players currently shown below, so narrowing the filters to a more competitive group changes everyone's score (it's relative to who's on screen, not a fixed number). "FTA rate %ile" is the plain percentile of a player's FTA/FGA rate within that season's pool: higher values mean they draw fouls more often per shot than more of the field. Color runs on the score's percentile. "Avg" combines every tracked season per player (15 NBA, 14 WNBA), weighted by games played in each season (not a simple average across years), and its suggested games filter is about four full seasons. Seasons with fewer than 10 games (NBA) or 5 games (WNBA) are left out. Data: <a href="https://www.basketball-reference.com/" target="_blank" rel="noopener">Basketball-Reference</a>.</div>
+  <div class="scoring-summary">Ranks players by how they score. Field goals count most.</div>
+  <details class="how-scoring">
+    <summary>How scoring works</summary>
+    <ul>
+      <li><b>The score:</b> 80% comes from the share of a player's points that come from field goals. 20% comes from drawing fewer fouls per shot. Fewer free throw tries per shot scores higher.</li>
+      <li><b>Percentile:</b> The score is a percentile among the players shown below. Filters change it, so a narrower group can move everyone's score.</li>
+      <li><b>FTA rate %ile:</b> A player's free throw tries per shot, ranked as a percentile within that season's pool. Higher means the player draws fouls more often per shot than more of the field. Colors follow the score's percentile.</li>
+      <li><b>Avg:</b> Each player's average across every tracked season, weighted by games played in each season, not a simple average of the years. The suggested games filter is about four full seasons (15 NBA, 14 WNBA seasons are tracked).</li>
+      <li><b>Who is included:</b> Players averaging 15+ minutes a game, with at least 10 games (NBA) or 5 games (WNBA) in a season. Seasons with fewer games are left out.</li>
+      <li><b>Data:</b> <a href="https://www.basketball-reference.com/" target="_blank" rel="noopener">Basketball-Reference</a>, refreshed nightly.</li>
+    </ul>
+  </details>
 
   <div class="count" id="countLabel"></div>
-  <div class="pool-note" id="poolNote"></div>
 
   <div class="table-scroll">
   <table>
@@ -1103,7 +1123,6 @@ function render() {
   });
 
   document.getElementById('countLabel').textContent = `${rows.length} of ${raw.length} players`;
-  document.getElementById('poolNote').textContent = `Pool: players averaging ${POOL_MIN_MPG}+ minutes a game with at least ${MIN_GAMES.nba} games (NBA) or ${MIN_GAMES.wnba} games (WNBA) in a season.`;
 
   const tbody = document.getElementById('tbody');
   if (rows.length === 0) {
